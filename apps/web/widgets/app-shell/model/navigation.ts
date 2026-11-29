@@ -98,7 +98,7 @@ export function getSectionNav(pathname: string): SectionNav | null {
   }
 
   if (
-    /^\/settings(?:\/research|\/email-accounts(?:\/new|\/[^/]+\/edit)?)?\/?$/.test(
+    /^\/settings(?:\/research|\/mailbox|\/email-accounts(?:\/new|\/[^/]+\/edit)?)?\/?$/.test(
       pathname,
     )
   ) {
@@ -107,6 +107,7 @@ export function getSectionNav(pathname: string): SectionNav | null {
       items: [
         { href: '/settings', label: 'Overview' },
         { href: '/settings/research', label: 'Research' },
+        { href: '/settings/mailbox', label: 'Mailbox' },
         {
           href: '/settings/email-accounts',
           label: 'Email accounts',

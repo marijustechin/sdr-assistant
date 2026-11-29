@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import {
   createEmailAccount as createEmailAccountRequest,
   readEmailAccountForm,
+  requestMailboxSync as requestMailboxSyncRequest,
   testEmailAccountConnection as testEmailAccountConnectionRequest,
   updateEmailAccount as updateEmailAccountRequest,
   type ConnectionVerificationResult,
@@ -22,6 +23,28 @@ export type EmailAccountFormState =
 
 export type EmailAccountToggleResult =
   { ok: true } | { ok: false; message: string };
+
+export type MailboxCheckOutcome =
+  | { readonly ok: true; readonly startedAt: string }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Starts an asynchronous manual mailbox check. The API returns 202 before the
+ * import finishes; the component then polls the status route for progress.
+ * A disabled account, an already-running lease or an unknown account is a
+ * safe conflict/not-found message from the API.
+ */
+export async function checkMailNowAction(
+  id: string,
+): Promise<MailboxCheckOutcome> {
+  const result = await requestMailboxSyncRequest(id);
+
+  if (!result.ok) {
+    return { ok: false, message: result.message };
+  }
+
+  return { ok: true, startedAt: result.data.startedAt };
+}
 
 /**
  * One protocol test as the UI needs it. `ok` says the request itself completed;

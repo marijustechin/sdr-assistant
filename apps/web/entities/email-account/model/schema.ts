@@ -115,6 +115,111 @@ export type ConnectionVerificationResult = z.infer<
   typeof connectionVerificationResultSchema
 >;
 
+/**
+ * Wire contract of `GET /email-accounts/:id/mailbox-sync`.
+ *
+ * Counters, cursors, schedule and a safe failure code only. The API never
+ * returns message subjects, participants or bodies through this route.
+ */
+export const mailboxSyncStatusValueSchema = z.enum([
+  'NOT_SYNCED',
+  'IDLE',
+  'RUNNING',
+  'FAILED',
+]);
+
+export type MailboxSyncStatusValue = z.infer<
+  typeof mailboxSyncStatusValueSchema
+>;
+
+export const mailboxSyncFolderStatusSchema = z.object({
+  role: z.enum(['INBOX', 'SENT']),
+  importedCount: z.number().int().nonnegative(),
+  lastUid: z.string().nullable(),
+  uidNext: z.string().nullable(),
+  initialSyncCompleted: z.boolean(),
+});
+
+export type MailboxSyncFolderStatus = z.infer<
+  typeof mailboxSyncFolderStatusSchema
+>;
+
+export const mailboxSyncStatusSchema = z.object({
+  accountId: z.string().min(1),
+  enabled: z.boolean(),
+  status: mailboxSyncStatusValueSchema,
+  running: z.boolean(),
+  lastSuccessAt: z.string().nullable(),
+  lastAttemptAt: z.string().nullable(),
+  nextScheduledAt: z.string().nullable(),
+  due: z.boolean(),
+  lastRunImported: z.number().int().nonnegative(),
+  totals: z.object({
+    total: z.number().int().nonnegative(),
+    inbound: z.number().int().nonnegative(),
+    outbound: z.number().int().nonnegative(),
+  }),
+  folders: z.array(mailboxSyncFolderStatusSchema),
+  failureCode: z.string().min(1).nullable(),
+});
+
+export type MailboxSyncStatus = z.infer<typeof mailboxSyncStatusSchema>;
+
+export const mailboxCheckResponseSchema = z.object({
+  status: z.literal('STARTED'),
+  startedAt: z.string(),
+});
+
+export type MailboxCheckResponse = z.infer<typeof mailboxCheckResponseSchema>;
+
+const MAILBOX_SYNC_FAILURE_MESSAGES: Record<string, string> = {
+  AUTHENTICATION_FAILED:
+    'The server rejected the saved mailbox username or password.',
+  TLS_FAILURE: 'TLS could not be established or the certificate was rejected.',
+  INVALID_CONFIGURATION: 'The saved mailbox settings cannot be used.',
+  UNSAFE_DESTINATION:
+    'The mailbox host does not resolve to a public mail-server address.',
+  CREDENTIAL_UNAVAILABLE: 'The saved password could not be decrypted.',
+  CONFIGURATION_CHANGED:
+    'The mailbox configuration changed during synchronization. The next check will retry.',
+  ACCOUNT_DISABLED: 'The email account is disabled.',
+  INBOX_NOT_FOUND: 'The mailbox has no accessible Inbox.',
+  CONNECTION_TIMEOUT: 'The mail server did not respond in time.',
+  DNS_FAILURE: 'The mail server host name could not be resolved.',
+  CONNECTION_REFUSED: 'The mail server refused the connection.',
+  CONNECTION_FAILED: 'The connection to the mail server failed.',
+  EXECUTION_LOST:
+    'Another synchronization took over. The next check will retry.',
+  CURSOR_CONFLICT:
+    'The folder cursor changed during synchronization. The next check will retry.',
+  MAILBOX_SYNC_FAILED: 'Mailbox synchronization failed.',
+};
+
+/** Safe, human-readable text for one persisted mailbox failure code. */
+export function describeMailboxSyncFailure(
+  failureCode: string | null,
+): string | null {
+  if (failureCode === null) return null;
+
+  return (
+    MAILBOX_SYNC_FAILURE_MESSAGES[failureCode] ??
+    'The mailbox check failed. The next check will retry.'
+  );
+}
+
+export function mailboxSyncStatusLabel(status: MailboxSyncStatusValue): string {
+  switch (status) {
+    case 'NOT_SYNCED':
+      return 'Never checked';
+    case 'IDLE':
+      return 'Synced';
+    case 'RUNNING':
+      return 'Checking…';
+    case 'FAILED':
+      return 'Needs attention';
+  }
+}
+
 const VERIFICATION_FAILURE_MESSAGES: Record<string, string> = {
   AUTHENTICATION_FAILED: 'The server rejected the saved username or password.',
   CONNECTION_TIMEOUT: 'The server did not respond in time.',

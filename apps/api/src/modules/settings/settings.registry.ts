@@ -45,6 +45,12 @@ export const SETTING_GROUPS: readonly SettingGroupDefinition[] = [
     description:
       'Search and triage behaviour of stage 02 for new research runs.',
   },
+  {
+    key: 'communication.mailboxSync',
+    label: 'Mailbox synchronization',
+    description:
+      'Automatic mailbox checks shared by every enabled email account.',
+  },
 ]
 
 type IntegerSettingInput = {
@@ -86,6 +92,16 @@ export const SETTINGS: readonly SettingDefinition[] = [
     // 20` in its commented-out live search
     // (stages/02-page-collection/page-collection.service.ts). Inject this value
     // there when that path is re-enabled; no current run reads the setting yet.
+  }),
+  integerSetting({
+    key: 'communication.mailboxSync.frequencyPerDay',
+    group: 'communication.mailboxSync',
+    label: 'Checks per day',
+    description:
+      'Automatic mailbox checks per day for every enabled account: 1 = once daily, 2 = twice daily (default).',
+    defaultValue: 2,
+    min: 1,
+    max: 2,
   }),
 ]
 

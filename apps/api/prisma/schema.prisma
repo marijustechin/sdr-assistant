@@ -55,6 +55,7 @@ model Research {
   recipients      ResearchRecipient[]
   attachments     ResearchAttachment[]
   testEmailSends  ResearchTestEmailSend[]
+  semanticAssessments CommunicationSemanticAssessment[]
 
   @@map("researches")
 }
@@ -173,6 +174,10 @@ model EmailAccount {
   updatedAt DateTime @updatedAt
 
   researchCommunicationSettings ResearchCommunicationSettings[]
+  mailboxSyncAccount    MailboxSyncAccount?
+  mailboxSyncFolders    MailboxSyncFolder[]
+  communicationMessages CommunicationMessage[]
+  communicationThreadCounterparties CommunicationThreadCounterparty[]
 
   @@map("email_accounts")
 }
@@ -412,4 +417,226 @@ model LeadQualificationResult {
   @@index([runId, decision])
   @@index([runId, primaryExclusionReason])
   @@map("lead_qualification_results")
+}
+
+/// Lifecycle of mailbox synchronization for one account. A row exists once a
+/// synchronization has been attempted; `RUNNING` carries a lease so a second
+/// execution cannot own the same cursor.
+enum MailboxSyncStatus {
+  IDLE
+  RUNNING
+  FAILED
+}
+
+/// The only mailbox folders SDR-011.2 imports. Drafts, Junk, Trash and custom
+/// folders are deliberately out of scope.
+enum MailboxFolderRole {
+  INBOX
+  SENT
+}
+
+/// Where a communication message came from. `SMTP_SEND` is reserved for the
+/// future first-contact sender: locally recorded sends and imported Sent
+/// copies reconcile through their Message-ID, so both map to one history row.
+enum CommunicationMessageSource {
+  IMAP
+  SMTP_SEND
+}
+
+enum CommunicationMessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+/// Versioned semantic previous-contact classification. The classifier is
+/// invoked explicitly by a future consumer; this enum is the persisted result.
+enum SemanticPreviousContactDecision {
+  NO_EVIDENCE
+  SAME_SUBJECT
+  SIMILAR_SUBJECT
+  DIFFERENT_SUBJECT
+  UNCERTAIN
+  INVALID
+}
+
+/// Whether the stored body text is complete, truncated at the size cap,
+/// unavailable (missing/undecodable text part or failed download), or skipped
+/// because an Inbox message is outside the accepted body lookback.
+enum CommunicationMessageBodyStatus {
+  PARSED
+  TRUNCATED
+  UNAVAILABLE
+  SKIPPED
+}
+
+enum CommunicationMessageBodyFormat {
+  TEXT_PLAIN
+  TEXT_HTML
+  NONE
+}
+
+/// One mailbox-synchronization state row per configured email account. It
+/// stores folder discovery, the last successful run, the retry hint used by a
+/// future scheduler, and the execution lease. It never stores a credential or
+/// message content.
+model MailboxSyncAccount {
+  id               String   @id @default(cuid())
+  emailAccountId   String   @unique
+  emailAccount     EmailAccount @relation(fields: [emailAccountId], references: [id], onDelete: Restrict)
+  /// SHA-256 of host|port|security|username. A change means the configured
+  /// mailbox is different, so folder cursors must be reset.
+  imapFingerprint  String
+  status           MailboxSyncStatus @default(IDLE)
+  inboxFolderPath  String?
+  sentFolderPath   String?
+  inboxFolderFound Boolean  @default(false)
+  sentFolderFound  Boolean  @default(false)
+  lastAttemptAt    DateTime?
+  lastSuccessAt    DateTime?
+  nextAttemptAt    DateTime?
+  failureCode      String?
+  lastRunImported  Int      @default(0)
+  leaseToken       String?
+  leaseUntil       DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("mailbox_sync_accounts")
+}
+
+/// The durable per-folder cursor. `lastUid` is the highest UID whose message
+/// batch and cursor were committed in one transaction; `uidValidity` identifies
+/// the mailbox generation. UID gaps are normal and are not errors.
+model MailboxSyncFolder {
+  id                   String   @id @default(cuid())
+  emailAccountId       String
+  emailAccount         EmailAccount @relation(fields: [emailAccountId], references: [id], onDelete: Cascade)
+  role                 MailboxFolderRole
+  path                 String
+  uidValidity          BigInt?
+  lastUid              BigInt   @default(0)
+  uidNext              BigInt?
+  initialSyncCompleted Boolean  @default(false)
+  importedCount        Int      @default(0)
+  lastErrorCode        String?
+  lastErrorAt          DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([emailAccountId, role])
+  @@index([emailAccountId, initialSyncCompleted])
+  @@map("mailbox_sync_folders")
+}
+
+/// The append-only communication history. SDR-011.2 creates `IMAP` rows only;
+/// the `SMTP_SEND` source exists so SDR-012 can record a local send before the
+/// provider's Sent copy is imported. The unique identity key is the duplicate
+/// boundary: the same Message-ID (or the same synthetic fingerprint for a
+/// missing Message-ID) produces exactly one row per account.
+///
+/// No raw message source, HTML body or attachment content is stored. The
+/// decoded text body is authenticated-encrypted at rest; only its length and
+/// status are queryable. Participants and attachment metadata stay JSON.
+model CommunicationMessage {
+  id              String   @id @default(cuid())
+  emailAccountId  String
+  emailAccount    EmailAccount @relation(fields: [emailAccountId], references: [id], onDelete: Restrict)
+  source          CommunicationMessageSource
+  direction       CommunicationMessageDirection
+  /// `mid:<Message-ID>` or `gen:<sha256>`; unique per account.
+  identityKey     String
+  /// Canonical Message-ID without angle brackets, when the header exists.
+  rfcMessageId    String?
+  /// Root of References, else In-Reply-To, else this message's identity.
+  threadKey       String
+  inReplyTo       String?
+  references      String[] @default([])
+  subject         String
+  fromName        String?
+  fromAddress     String
+  /// Array of { name: string|null, address: string }.
+  to              Json     @default("[]")
+  cc              Json     @default("[]")
+  replyTo         Json     @default("[]")
+  sentAt          DateTime?
+  receivedAt      DateTime?
+  folderRole      MailboxFolderRole?
+  folderPath      String?
+  uidValidity     BigInt?
+  uid             BigInt?
+  sizeBytes       Int?
+  hasAttachments  Boolean  @default(false)
+  attachmentCount Int      @default(0)
+  /// Array of { filename, mimeType, sizeBytes }; never the file content.
+  attachments     Json     @default("[]")
+  bodyStatus      CommunicationMessageBodyStatus @default(UNAVAILABLE)
+  bodyFormat      CommunicationMessageBodyFormat @default(NONE)
+  /// AES-256-GCM envelope of the decoded text body, stored as UTF-8 bytes.
+  bodyCiphertext  Bytes?
+  bodyChars       Int?
+  bodyTruncated   Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([emailAccountId, identityKey])
+  @@index([emailAccountId, receivedAt])
+  @@index([emailAccountId, direction, receivedAt])
+  @@index([threadKey])
+  @@index([rfcMessageId])
+  @@map("communication_messages")
+}
+
+/// Derived, normalized counterparty projection for one conversation thread.
+/// `communication_messages` remains authoritative; this table only makes exact
+/// address, non-public domain, thread and direction lookups efficient. It has
+/// no research id: history is preserved independently and research-specific
+/// associations are derived at query time. Rebuildable from messages.
+model CommunicationThreadCounterparty {
+  id              String   @id @default(cuid())
+  emailAccountId  String
+  emailAccount    EmailAccount @relation(fields: [emailAccountId], references: [id], onDelete: Cascade)
+  threadKey       String
+  address         String
+  domain          String
+  outboundCount   Int      @default(0)
+  inboundCount    Int      @default(0)
+  firstSeenAt     DateTime
+  lastSeenAt      DateTime
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  @@unique([emailAccountId, threadKey, address])
+  @@index([domain])
+  @@index([address])
+  @@index([emailAccountId, threadKey])
+  @@map("communication_thread_counterparties")
+}
+
+/// Cached semantic previous-contact assessment for one research company.
+/// Only messages, current product/offer, model and prompt/contract versions are
+/// fingerprinted. No message body, address, attachment or raw provider output
+/// is stored in this table. The table is not a sending authorization.
+model CommunicationSemanticAssessment {
+  id                     String                         @id @default(cuid())
+  researchId             String
+  research               Research                       @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  companyDomain          String
+  inputFingerprint       String
+  decision               SemanticPreviousContactDecision
+  skipRecommendation     Boolean
+  requiresOtherSafeguards Boolean
+  semanticEvaluated      Boolean                        @default(true)
+  optOut                 Boolean                        @default(false)
+  model                  String
+  promptVersion          String
+  contractVersion        String
+  evidence               Json                           @default("[]")
+  historyCoverage        Json                           @default("{}")
+  diagnostics            Json                           @default("[]")
+  createdAt              DateTime                       @default(now())
+  updatedAt              DateTime                       @default(now()) @updatedAt
+
+  @@unique([researchId, companyDomain])
+  @@index([inputFingerprint])
+  @@map("communication_semantic_assessments")
 }

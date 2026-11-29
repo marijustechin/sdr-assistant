@@ -65,16 +65,18 @@ describe('getSectionNav', () => {
     );
   });
 
-  it('offers overview/research/email-account tabs inside settings', () => {
+  it('offers overview/research/mailbox/email-account tabs inside settings', () => {
     const expected = [
       { href: '/settings', label: 'Overview' },
       { href: '/settings/research', label: 'Research' },
+      { href: '/settings/mailbox', label: 'Mailbox' },
       { href: '/settings/email-accounts', label: 'Email accounts' },
     ];
 
     for (const pathname of [
       '/settings',
       '/settings/research',
+      '/settings/mailbox',
       '/settings/email-accounts',
       '/settings/email-accounts/new',
       '/settings/email-accounts/account-1/edit',

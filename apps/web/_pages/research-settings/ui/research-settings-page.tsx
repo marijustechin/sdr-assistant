@@ -22,7 +22,9 @@ export async function ResearchSettingsPage() {
     );
   }
 
-  const groups = result.data.groups;
+  const groups = result.data.groups.filter(
+    (group) => group.key !== 'communication.mailboxSync',
+  );
   const hasSettings = groups.some((group) => group.items.length > 0);
 
   return (

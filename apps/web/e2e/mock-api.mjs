@@ -940,6 +940,7 @@ const createdProducts = new Map();
 /** Settings the mock API serves; `value` is what the real API would store. */
 const SETTINGS = {
   'research.pageCollection.resultsPerQuery': 20,
+  'communication.mailboxSync.frequencyPerDay': 2,
 };
 
 const SETTINGS_GROUPS = [
@@ -958,6 +959,24 @@ const SETTINGS_GROUPS = [
         default: 20,
         min: 1,
         max: 50,
+      },
+    ],
+  },
+  {
+    key: 'communication.mailboxSync',
+    label: 'Mailbox synchronization',
+    description:
+      'Automatic mailbox checks shared by every enabled email account.',
+    items: [
+      {
+        key: 'communication.mailboxSync.frequencyPerDay',
+        label: 'Checks per day',
+        description:
+          'Automatic mailbox checks per day for every enabled account: 1 = once daily, 2 = twice daily (default).',
+        type: 'integer',
+        default: 2,
+        min: 1,
+        max: 2,
       },
     ],
   },
@@ -981,6 +1000,98 @@ function settingsPayload() {
  */
 const emailAccounts = new Map();
 let emailAccountSequence = 0;
+
+/**
+ * Synthetic mailbox-synchronization state for the SDR-011.4 scenarios.
+ * `POST /__mailbox-sync` seeds a state; `POST check-mail` starts a deterministic
+ * two-poll progression. No IMAP, message content or credential is involved.
+ */
+const mailboxSyncStates = new Map();
+
+function defaultMailboxSyncState(accountId) {
+  return {
+    accountId,
+    status: 'NOT_SYNCED',
+    running: false,
+    advance: false,
+    pollCount: 0,
+    lastSuccessAt: null,
+    lastAttemptAt: null,
+    nextScheduledAt: null,
+    due: true,
+    lastRunImported: 0,
+    totals: { total: 0, inbound: 0, outbound: 0 },
+    folders: [],
+    failureCode: null,
+  };
+}
+
+function mailboxSyncStateFor(accountId) {
+  let state = mailboxSyncStates.get(accountId);
+
+  if (state === undefined) {
+    state = defaultMailboxSyncState(accountId);
+    mailboxSyncStates.set(accountId, state);
+  }
+
+  return state;
+}
+
+function mailboxSyncPayload(accountId) {
+  const account = emailAccounts.get(accountId);
+
+  if (account === undefined) return null;
+
+  const state = mailboxSyncStateFor(accountId);
+
+  return {
+    accountId,
+    enabled: account.enabled,
+    status: state.status,
+    running: state.running,
+    lastSuccessAt: state.lastSuccessAt,
+    lastAttemptAt: state.lastAttemptAt,
+    nextScheduledAt: state.nextScheduledAt,
+    due: state.due,
+    lastRunImported: state.lastRunImported,
+    totals: state.totals,
+    folders: state.folders,
+    failureCode: state.failureCode,
+  };
+}
+
+function completeSyntheticCheck(accountId) {
+  const state = mailboxSyncStateFor(accountId);
+  const now = new Date();
+  const next = new Date(now.getTime() + 12 * 60 * 60 * 1000);
+
+  state.status = 'IDLE';
+  state.running = false;
+  state.advance = false;
+  state.pollCount = 0;
+  state.lastSuccessAt = now.toISOString();
+  state.lastAttemptAt = now.toISOString();
+  state.nextScheduledAt = next.toISOString();
+  state.due = false;
+  state.lastRunImported = 12;
+  state.totals = { total: 12, inbound: 3, outbound: 9 };
+  state.folders = [
+    {
+      role: 'INBOX',
+      importedCount: 3,
+      lastUid: '2',
+      uidNext: '3',
+      initialSyncCompleted: true,
+    },
+    {
+      role: 'SENT',
+      importedCount: 9,
+      lastUid: '8',
+      uidNext: '9',
+      initialSyncCompleted: true,
+    },
+  ];
+}
 
 /**
  * Research-to-email-account assignments for the SDR-008 scenarios.
@@ -1336,11 +1447,13 @@ function reset() {
   createdProducts.clear();
   emailAccounts.clear();
   emailAccountSequence = 0;
+  mailboxSyncStates.clear();
   researchCommunication.clear();
   researchInitialEmail.clear();
   researchAttachments.clear();
   attachmentSequence = 0;
   SETTINGS['research.pageCollection.resultsPerQuery'] = 20;
+  SETTINGS['communication.mailboxSync.frequencyPerDay'] = 2;
 }
 
 function send(response, status, payload) {
@@ -1445,6 +1558,25 @@ const server = createServer(async (request, response) => {
     return send(response, 200, { ok: true });
   }
 
+  if (method === 'POST' && path === '/__mailbox-sync') {
+    const body = await readBody(request);
+    const accountId = String(body.accountId ?? '');
+
+    if (!emailAccounts.has(accountId)) {
+      return notFound(response, 'Email account not found');
+    }
+
+    const state = {
+      ...defaultMailboxSyncState(accountId),
+      ...body,
+      accountId,
+      advance: body.advance === true,
+    };
+
+    mailboxSyncStates.set(accountId, state);
+    return send(response, 200, { ok: true });
+  }
+
   if (method === 'GET' && path === '/health') {
     return send(response, 200, { status: 'ok' });
   }
@@ -1471,9 +1603,15 @@ const server = createServer(async (request, response) => {
 
     const errors = [];
     const next = { ...SETTINGS };
+    const ranges = {
+      'research.pageCollection.resultsPerQuery': { min: 1, max: 50 },
+      'communication.mailboxSync.frequencyPerDay': { min: 1, max: 2 },
+    };
 
     for (const [key, value] of Object.entries(updates)) {
-      if (key !== 'research.pageCollection.resultsPerQuery') {
+      const range = ranges[key];
+
+      if (range === undefined) {
         errors.push(`Unknown setting key: ${key}`);
         continue;
       }
@@ -1481,11 +1619,11 @@ const server = createServer(async (request, response) => {
       if (
         typeof value !== 'number' ||
         !Number.isInteger(value) ||
-        value < 1 ||
-        value > 50
+        value < range.min ||
+        value > range.max
       ) {
         errors.push(
-          `Invalid value for ${key}: expected an integer between 1 and 50`,
+          `Invalid value for ${key}: expected an integer between ${range.min} and ${range.max}`,
         );
         continue;
       }
@@ -1508,6 +1646,76 @@ const server = createServer(async (request, response) => {
 
   if (method === 'GET' && path === '/email-accounts') {
     return send(response, 200, [...emailAccounts.values()]);
+  }
+
+  const mailboxSyncMatch = /^\/email-accounts\/([^/]+)\/mailbox-sync$/.exec(
+    path,
+  );
+
+  if (mailboxSyncMatch !== null && method === 'GET') {
+    const id = decodeURIComponent(mailboxSyncMatch[1]);
+    const payload = mailboxSyncPayload(id);
+
+    if (payload === null) {
+      return notFound(response, 'Email account not found');
+    }
+
+    const state = mailboxSyncStateFor(id);
+
+    if (state.status === 'RUNNING' && state.running && state.advance) {
+      state.pollCount += 1;
+
+      if (state.pollCount === 1) {
+        state.lastRunImported = 6;
+        state.totals = { total: 6, inbound: 2, outbound: 4 };
+      } else {
+        completeSyntheticCheck(id);
+      }
+    }
+
+    return send(response, 200, mailboxSyncPayload(id));
+  }
+
+  const checkMailMatch = /^\/email-accounts\/([^/]+)\/check-mail$/.exec(path);
+
+  if (checkMailMatch !== null && method === 'POST') {
+    const id = decodeURIComponent(checkMailMatch[1]);
+    const account = emailAccounts.get(id);
+
+    if (account === undefined) {
+      return notFound(response, 'Email account not found');
+    }
+
+    if (!account.enabled) {
+      return send(response, 409, {
+        statusCode: 409,
+        message: 'Disabled email accounts cannot be synchronized.',
+        error: 'Conflict',
+      });
+    }
+
+    const state = mailboxSyncStateFor(id);
+
+    if (state.running) {
+      return send(response, 409, {
+        statusCode: 409,
+        message: 'Mailbox synchronization is already running.',
+        error: 'Conflict',
+      });
+    }
+
+    const now = new Date().toISOString();
+    state.status = 'RUNNING';
+    state.running = true;
+    state.advance = true;
+    state.pollCount = 0;
+    state.lastRunImported = 0;
+    state.lastAttemptAt = now;
+    state.nextScheduledAt = null;
+    state.due = false;
+    state.failureCode = null;
+
+    return send(response, 202, { status: 'STARTED', startedAt: now });
   }
 
   if (method === 'POST' && path === '/email-accounts') {

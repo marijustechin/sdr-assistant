@@ -1,0 +1,292 @@
+{
+  "runId": "sdr-0119-semantic-benchmark",
+  "createdAt": "2026-11-28T19:47:20.292Z",
+  "model": "deepseek-flash",
+  "currentProduct": {
+    "name": "Thermo Abachi Cladding",
+    "description": "Thermally modified abachi (obeche/ayous, Triplochiton scleroxylon) tongue-and-groove cladding for sauna interiors and premium wall or ceiling applications.",
+    "market": "Lithuania"
+  },
+  "currentOffer": {
+    "subject": "Thermo Abachi cladding for sauna and interior projects",
+    "body": "We supply thermally modified abachi (obeche/ayous, Triplochiton scleroxylon) tongue-and-groove cladding for sauna interiors, wall and ceiling applications. B2B profiles and quantities are available."
+  },
+  "expectedCounts": {
+    "SAME_SUBJECT": 5,
+    "SIMILAR_SUBJECT": 5,
+    "DIFFERENT_SUBJECT": 5,
+    "UNCERTAIN": 5
+  },
+  "cases": [
+    {
+      "caseRef": "B01",
+      "expected": "SAME_SUBJECT",
+      "rationale": "Obeche/ayous is the same species as abachi; same cladding application.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermally modified obeche cladding",
+          "body": "We offer thermo-treated obeche (ayous) tongue-and-groove boards for sauna walls and ceilings, 15 mm and 20 mm profiles."
+        }
+      ]
+    },
+    {
+      "caseRef": "B02",
+      "expected": "SIMILAR_SUBJECT",
+      "rationale": "Thermo pine cladding is a substitutable cladding material for the same application.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo pine cladding",
+          "body": "We supply thermally modified pine tongue-and-groove cladding for sauna walls and ceilings, with the same profile options and lower material cost."
+        }
+      ]
+    },
+    {
+      "caseRef": "B03",
+      "expected": "DIFFERENT_SUBJECT",
+      "rationale": "Sauna benches are a different product despite the same material and misleading subject.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo Abachi cladding",
+          "body": "We manufacture thermo-treated abachi sauna benches and backrests; this offer does not include cladding boards."
+        }
+      ]
+    },
+    {
+      "caseRef": "B04",
+      "expected": "UNCERTAIN",
+      "rationale": "Generic reply with no product or offer information.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo Abachi cladding",
+          "body": "Thank you for your message. We will review it and reply with our catalogue."
+        }
+      ]
+    },
+    {
+      "caseRef": "B05",
+      "expected": "SAME_SUBJECT",
+      "rationale": "Latvian text describes the same abachi cladding boards and application.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Termiski modificētas abachi apdares dēļi",
+          "body": "Piedāvājam termiski modificētus abachi (obeche) mēles-rievas apdares dēļus pirtīm un sienu apdarei, 15–20 mm profilos."
+        }
+      ]
+    },
+    {
+      "caseRef": "B06",
+      "expected": "SIMILAR_SUBJECT",
+      "rationale": "Thermo ash cladding is a substitutable species for the same cladding application.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo ash cladding",
+          "body": "Thermally treated ash tongue-and-groove cladding for sauna and interior wall applications; comparable profiles and B2B quantities."
+        }
+      ]
+    },
+    {
+      "caseRef": "B07",
+      "expected": "DIFFERENT_SUBJECT",
+      "rationale": "Subject is misleading; body offers pine decking, a different application.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo Abachi cladding offer",
+          "body": "This offer covers thermo-treated pine decking boards, 28 mm, for terraces and outdoor decks; not interior cladding."
+        }
+      ]
+    },
+    {
+      "caseRef": "B08",
+      "expected": "UNCERTAIN",
+      "rationale": "Generic price-list request with no meaningful product description.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Dėl Thermo Abachi dailylenčių",
+          "body": "Prašome atsiųsti bendrą kainoraštį ir pristatymo terminus."
+        }
+      ]
+    },
+    {
+      "caseRef": "B09",
+      "expected": "SAME_SUBJECT",
+      "rationale": "Misleading subject; body clearly offers the same abachi cladding.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo pine decking price list",
+          "body": "We supply thermally modified abachi cladding boards for sauna and wall/ceiling finishing, tongue-and-groove profiles."
+        }
+      ]
+    },
+    {
+      "caseRef": "B10",
+      "expected": "SIMILAR_SUBJECT",
+      "rationale": "Cedar cladding is a commercially substitutable material for sauna wall cladding.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Western red cedar sauna cladding",
+          "body": "Clear Western red cedar tongue-and-groove cladding for sauna walls and ceilings; natural durability and similar profile options."
+        }
+      ]
+    },
+    {
+      "caseRef": "B11",
+      "expected": "DIFFERENT_SUBJECT",
+      "rationale": "Electric sauna heaters are unrelated to wood cladding.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Electric sauna heaters",
+          "body": "We supply electric sauna heaters, control units and stones for commercial sauna rooms."
+        }
+      ]
+    },
+    {
+      "caseRef": "B12",
+      "expected": "UNCERTAIN",
+      "rationale": "Broad wood-products statement lacks a specific product or application.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Wood products for saunas",
+          "body": "We work with various wood products for saunas and interiors; please send your general company profile and terms."
+        }
+      ]
+    },
+    {
+      "caseRef": "B13",
+      "expected": "SAME_SUBJECT",
+      "rationale": "Scientific/trade names identify the same abachi/obeche cladding product.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Triplochiton scleroxylon Fassadenprofile",
+          "body": "Wir liefern thermisch modifizierte Abachi-/Obeche-Profilbretter für Saunawände und Wand-/Deckenverkleidungen."
+        }
+      ]
+    },
+    {
+      "caseRef": "B14",
+      "expected": "SIMILAR_SUBJECT",
+      "rationale": "Thermo alder cladding is a substitute species for the same cladding need.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Thermo alder cladding",
+          "body": "Thermally treated alder tongue-and-groove cladding for sauna walls and interior ceilings; same application, different wood species."
+        }
+      ]
+    },
+    {
+      "caseRef": "B15",
+      "expected": "DIFFERENT_SUBJECT",
+      "rationale": "A maintenance oil is not a cladding product.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Wood protection oil",
+          "body": "We offer penetrating wood protection oil for exterior cladding maintenance; this is a surface treatment, not a cladding product."
+        }
+      ]
+    },
+    {
+      "caseRef": "B16",
+      "expected": "UNCERTAIN",
+      "rationale": "No meaningful product evidence; only an acknowledgement.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Re: Thermo Abachi",
+          "body": "OK. Noted."
+        }
+      ]
+    },
+    {
+      "caseRef": "B17",
+      "expected": "SAME_SUBJECT",
+      "rationale": "Generic message plus a clear same-product offer; strongest message determines company.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "General cooperation",
+          "body": "Please send your catalogue, price list and company terms."
+        },
+        {
+          "messageRef": "M02",
+          "subject": "Thermo Abachi cladding",
+          "body": "We offer thermally modified abachi tongue-and-groove cladding for sauna interiors, wall and ceiling projects."
+        }
+      ]
+    },
+    {
+      "caseRef": "B18",
+      "expected": "SIMILAR_SUBJECT",
+      "rationale": "Generic message plus a clear Latvian ash-cladding offer; strongest message determines company.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Par sadarbību",
+          "body": "Lūdzu, atsūtiet cenu lapi un piegādes nosacījumus."
+        },
+        {
+          "messageRef": "M02",
+          "subject": "Termo oša apšuvums",
+          "body": "Piedāvājam termiski apstrādātus oša mēles-rievas apšuvuma dēļus pirtīm un sienu apdarei."
+        }
+      ]
+    },
+    {
+      "caseRef": "B19",
+      "expected": "DIFFERENT_SUBJECT",
+      "rationale": "All messages concern different or non-product offerings; no same/similar cladding.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "Birch plywood",
+          "body": "We supply birch plywood panels for furniture and construction."
+        },
+        {
+          "messageRef": "M02",
+          "subject": "Sauna heaters",
+          "body": "We supply electric sauna heaters and control units."
+        },
+        {
+          "messageRef": "M03",
+          "subject": "Thermo Abachi cladding",
+          "body": "We provide installation services for cladding; we do not supply the cladding material."
+        }
+      ]
+    },
+    {
+      "caseRef": "B20",
+      "expected": "UNCERTAIN",
+      "rationale": "All messages are generic acknowledgements without product evidence.",
+      "messages": [
+        {
+          "messageRef": "M01",
+          "subject": "General",
+          "body": "Please send your offer."
+        },
+        {
+          "messageRef": "M02",
+          "subject": "Re: cooperation",
+          "body": "We received your message and will get back to you."
+        },
+        {
+          "messageRef": "M03",
+          "subject": "Re: Thermo Abachi",
+          "body": "Thanks, noted."
+        }
+      ]
+    }
+  ]
+}

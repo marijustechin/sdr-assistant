@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   connectionVerificationResultSchema,
+  describeMailboxSyncFailure,
   describeVerificationFailure,
   emailAccountListSchema,
   emailAccountSchema,
   hasSignatureContent,
+  mailboxCheckResponseSchema,
+  mailboxSyncStatusLabel,
+  mailboxSyncStatusSchema,
   readEmailAccountForm,
   verificationStatusLabel,
 } from './schema';
@@ -413,5 +417,88 @@ describe('readEmailAccountForm', () => {
     expect(result.fieldErrors.signatureText).toBe(
       'Additional signature text must be 2000 characters or fewer.',
     );
+  });
+});
+
+describe('mailbox synchronization wire contract', () => {
+  const STATUS = {
+    accountId: 'account-1',
+    enabled: true,
+    status: 'IDLE',
+    running: false,
+    lastSuccessAt: '2026-11-28T10:00:00.000Z',
+    lastAttemptAt: '2026-11-28T10:00:00.000Z',
+    nextScheduledAt: '2026-11-28T22:00:00.000Z',
+    due: false,
+    lastRunImported: 3,
+    totals: { total: 108, inbound: 21, outbound: 87 },
+    folders: [
+      {
+        role: 'INBOX',
+        importedCount: 21,
+        lastUid: '22',
+        uidNext: '23',
+        initialSyncCompleted: true,
+      },
+      {
+        role: 'SENT',
+        importedCount: 87,
+        lastUid: '89',
+        uidNext: '90',
+        initialSyncCompleted: true,
+      },
+    ],
+    failureCode: null,
+  };
+
+  it('accepts the status shape and drops unknown message fields', () => {
+    const parsed = mailboxSyncStatusSchema.parse({
+      ...STATUS,
+      subject: 'must not be part of this contract',
+      bodyCiphertext: 'must not be part of this contract',
+    });
+
+    expect(parsed.totals.total).toBe(108);
+    expect(parsed.folders[0]?.role).toBe('INBOX');
+    expect('subject' in parsed).toBe(false);
+  });
+
+  it('rejects an unknown status or a negative counter', () => {
+    expect(
+      mailboxSyncStatusSchema.safeParse({ ...STATUS, status: 'SOMETHING' })
+        .success,
+    ).toBe(false);
+    expect(
+      mailboxSyncStatusSchema.safeParse({
+        ...STATUS,
+        totals: { total: -1, inbound: 0, outbound: 0 },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts the asynchronous start response', () => {
+    expect(
+      mailboxCheckResponseSchema.parse({
+        status: 'STARTED',
+        startedAt: '2026-11-28T12:00:00.000Z',
+      }),
+    ).toEqual({
+      status: 'STARTED',
+      startedAt: '2026-11-28T12:00:00.000Z',
+    });
+  });
+
+  it('maps failure codes to safe text and statuses to labels', () => {
+    expect(describeMailboxSyncFailure('AUTHENTICATION_FAILED')).toBe(
+      'The server rejected the saved mailbox username or password.',
+    );
+    expect(describeMailboxSyncFailure('SOMETHING_NEW')).toBe(
+      'The mailbox check failed. The next check will retry.',
+    );
+    expect(describeMailboxSyncFailure(null)).toBeNull();
+    expect(mailboxSyncStatusLabel('NOT_SYNCED')).toBe('Never checked');
+    expect(mailboxSyncStatusLabel('IDLE')).toBe('Synced');
+    expect(mailboxSyncStatusLabel('RUNNING')).toBe('Checking…');
+    expect(mailboxSyncStatusLabel('FAILED')).toBe('Needs attention');
   });
 });

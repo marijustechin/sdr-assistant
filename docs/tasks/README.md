@@ -45,6 +45,11 @@ Rules:
 | SDR-008 | Research Email Account Assignment | DONE / HUMAN_APPROVED | [SDR-008-research-email-account-assignment.md](SDR-008-research-email-account-assignment.md) |
 | SDR-009 | Initial Email and Automatic Recipient Queue | DONE / HUMAN_APPROVED | [SDR-009-initial-email-and-recipient-queue.md](SDR-009-initial-email-and-recipient-queue.md) |
 | SDR-010 | Email Composition Completion | DONE / HUMAN_APPROVED | [SDR-010-email-composition-completion.md](SDR-010-email-composition-completion.md) |
+| SDR-011 | Mailbox Synchronization and Previous Communication Awareness | DONE / HUMAN_APPROVED | [SDR-011-mailbox-synchronization.md](SDR-011-mailbox-synchronization.md) |
+| SDR-011.6 | Permanent Communication History | DONE / HUMAN_APPROVED | [SDR-011 §16](SDR-011-mailbox-synchronization.md#16-permanent-communication-history-and-previous-contact-contract-sdr-0116-2026-11-28) |
+| SDR-011.7 | Live Communication History Activation | DONE / HUMAN_APPROVED | [SDR-011 §17](SDR-011-mailbox-synchronization.md#17-live-communication-history-activation-sdr-0117-2026-11-28) |
+| SDR-011.10 | Autonomous Semantic Previous-Contact Classification | DONE / HUMAN_APPROVED | [SDR-011 §18](SDR-011-mailbox-synchronization.md#18-autonomous-semantic-previous-contact-classification-sdr-01110-2026-11-28) |
+| SDR-011.11 | Final Semantic Service Acceptance | DONE / HUMAN_APPROVED | [SDR-011 §19](SDR-011-mailbox-synchronization.md#19-final-semantic-service-acceptance-sdr-01111-2026-11-28) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -692,3 +697,135 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   hash, staged-manifest review, remote verification and post-commit working-tree status are
   recorded in the completion report (a commit cannot contain its own hash). **SDR-011 was not
   started.**
+
+- SDR-011 was registered on 2026-11-28 after the human owner accepted the engineering assessment
+  and these product decisions: full Sent history; full Inbox metadata with a configurable 24-month
+  body lookback; encrypted message bodies; no attachment content; historical communication records
+  preserved independently of mailbox deletions; automatic synchronization once or twice daily,
+  default twice; manual **Check mail now** per enabled account; no mailbox browsing UI at this
+  stage; no new dependencies unless demonstrated necessary; the conservative company-level
+  prior-contact block is an interim safeguard only; and semantic comparison of previous commercial
+  subjects must be implemented before real automated first-contact sending. The task is
+  `IN_PROGRESS`; persistence implementation, migration and deployment are not authorized or
+  started. The bounded SDR-011.1 read-only IMAP probe completed with exit code 0 using one IMAP
+  connection (total probe 1,297 ms; connection 417 ms): TLS and authentication succeeded through
+  the existing infrastructure; 7 selectable folders were found; INBOX was identified by name and
+  the single Sent folder by the `\Sent` extension; INBOX reported 21 messages with UIDVALIDITY
+  `1790149923` / UIDNEXT `23` and Sent 87 messages with UIDVALIDITY `1790149927` / UIDNEXT `90`;
+  the observed history spans `2026-09-30`–`2026-10-13`; every sampled message had a Message-ID and
+  a `text/plain` part, and decoded text-part retrieval succeeded; and the SDR-010 test email
+  (`SENT` at `2026-11-28T17:00:06Z`) was **not** present in the complete 87-message Sent folder,
+  confirming that this provider did not place the SMTP-submitted test in Sent and that SDR-012
+  must persist outbound messages locally. No message content, real address, credential or subject
+  was reported; no database write, code change, migration, deployment or further provider call
+  occurred. The temporary probe harness was removed. Evidence:
+  [SDR-011 §8–§9](SDR-011-mailbox-synchronization.md#8-verification-result--read-only-imap-probe-2026-11-28).
+
+- On 2026-11-28 the owner accepted the probe and authorized SDR-011.2, mailbox acquisition and
+  persistence. Implemented under `apps/api/src/modules/mailbox-sync/**`: a read-only ImapFlow
+  adapter, INBOX/Sent special-use discovery, full Sent import, full Inbox metadata with the
+  configurable 24-month body lookback, UID/UIDVALIDITY cursors, Message-ID/synthetic identity,
+  RFC 5322 threading, attachment metadata without content, decoded bodies encrypted with the
+  existing AES-256-GCM envelope, per-chunk atomic cursor advancement, per-account leases and
+  recovery, disabled/configuration-change guards, and deterministic safe failure codes. The
+  additive migration `20261128193000_add_mailbox_sync` creates six enums and the
+  `mailbox_sync_accounts`, `mailbox_sync_folders` and `communication_messages` tables; it is
+  authored but **not deployed**. There is no scheduler, manual endpoint, mailbox UI, association,
+  previous-contact analysis, semantic/LLM call, sending or IMAP modification. The single canonical
+  proof passed with exit code 0: API build and **42/42** focused tests across four files, covering
+  initial/incremental/repeated import, UID gaps, UIDVALIDITY resets, interruption/recovery,
+  deduplication/threading, plain/HTML/multipart bodies, attachment metadata, encryption,
+  missing content, atomic commit failure, mid-run disable/configuration change, leases and
+  per-account isolation. All tests use synthetic `.test` mailboxes and a fake IMAP reader; no live
+  mailbox, database write, migration deployment, dependency change, research change or commit
+  occurred. SDR-011 is `READY_FOR_HUMAN_REVIEW`; the migration and live acceptance remain for the
+  owner. Evidence:
+  [SDR-011 §13](SDR-011-mailbox-synchronization.md#13-sdr-0112-implementation-and-canonical-proof-2026-11-28).
+
+- On 2026-11-28 the owner authorized SDR-011.3, live migration deployment and mailbox import. The
+  target database was confirmed as PostgreSQL 17.11 / `sdr_assistant` with 15/15 migrations and
+  exactly one pending. A protected custom-format backup was created at
+  `C:\Users\msmig\Projektai\_backupsForProjects\sdr-assistant-db-20261128-194931`
+  (2,626,517 bytes; SHA-256 `bdd21db45df9a83e3384f10e7ecd9cb7f69f589278a669dde56f6821ef9a821a`;
+  matching container/host hash; 14 `TABLE DATA` entries; complete archive read; restricted ACL).
+  `prisma migrate deploy` applied only `20261128193000_add_mailbox_sync`; the ledger is 16/16 with
+  0 unfinished, and the three tables and six enums exist. All 13 existing data tables retained
+  identical counts and content hashes. The actual SDR-011.2 `MailboxSyncService` and Prisma adapter
+  then imported the enabled PremiumTimberHub mailbox: **108 unique messages** (Inbox 21, Sent 87),
+  108 encrypted bodies, 0 unavailable/skipped/truncated, 78 unique threads, 5 messages with 14
+  attachment metadata entries, 0 duplicates suppressed and 0 synthetic identities, in 12,379 ms
+  with `COMPLETE` status. All 108 stored bodies decrypted and length-verified without displaying
+  content. A second run imported 0 messages in 584 ms, kept 108 unique records and left both
+  UIDVALIDITY/last-UID/UIDNEXT cursors unchanged. Read/unread flags were identical before and
+  after (Inbox 21 seen, Sent 87 seen, 0 flagged, 0 changed). No mailbox modification, attachment
+  content download, email send, IMAP APPEND, semantic/LLM call, association, scheduler, frontend,
+  research, dependency, commit or push occurred. The temporary harness and baseline were removed;
+  no private addresses, subjects or bodies were reported. SDR-011 remains
+  `READY_FOR_HUMAN_REVIEW`; human acceptance is pending. Evidence:
+  [SDR-011 §14](SDR-011-mailbox-synchronization.md#14-live-deployment-and-import-acceptance-sdr-0113-2026-11-28).
+
+- On 2026-11-28 the owner authorized SDR-011.4, automatic mailbox synchronization and account
+  status. Implemented: the global `communication.mailboxSync.frequencyPerDay` setting (1 or 2,
+  default 2) with a new `/settings/mailbox` page; an in-process 60 s scheduler with startup
+  catch-up, frequency-based due calculation, six-hour credential/TLS/configuration backoff,
+  fifteen-minute transient backoff, stale-`RUNNING` recovery, a sweep-overlap guard and the
+  existing per-account leases; `POST /email-accounts/:id/check-mail` returning 202 without waiting
+  for import; `GET /email-accounts/:id/mailbox-sync` returning counters, cursors, schedule,
+  progress and safe failure codes only; and the per-account status card with **Check mail now**,
+  active/idle polling, disabled/running guards and safe failure text. No schema/migration change,
+  new dependency, mailbox modification, sending, semantic/LLM, association, research change or
+  commit occurred. The single canonical proof passed with exit code 0: API build, **85/85**
+  backend tests across ten files, `verify:web` **255/255** tests with typecheck/lint/format, and
+  **61/61** Playwright scenarios. The proof used mocked IMAP, synthetic accounts, controlled time
+  and the mock API; no live synchronization occurred. The live account remained `IDLE`, last
+  success `2026-11-28T17:50:15.790Z`, `lastRunImported = 0`, no lease, and no frequency setting row
+  was written; the running dev API now has the scheduler, whose next default twice-daily due point
+  is approximately `2026-11-29T05:50Z`. SDR-011 remains `READY_FOR_HUMAN_REVIEW`; human acceptance
+  is pending. Evidence:
+  [SDR-011 §15](SDR-011-mailbox-synchronization.md#15-automatic-scheduling-manual-action-and-account-ui-sdr-0114-2026-11-28).
+
+- On 2026-11-28 the owner authorized SDR-011.6, permanent communication history. Implemented a
+  research-independent `communication_thread_counterparties` projection (normalized address,
+  domain, thread, direction counts; no research id), transactional/idempotent full/account/thread
+  rebuilds, successful-sync maintenance for changed threads, and an internal
+  `CommunicationHistoryService` contract for previous outbound, associated inbound replies,
+  matching evidence, relevant threads, ambiguity, no-evidence companies and coverage/limitations.
+  Matching is exact primary/alternative, non-public domain, then direct-sender-first with
+  single-company thread fallback; public-provider domain-only matching is prohibited. Raw inbound
+  replies are not labelled commercial responses. The additive index migration was prepared but
+  **not applied at the SDR-011.6 stage**; SDR-011.7 later applied it in §17. The canonical proof
+  passed with exit code 0: API build and **94/94** tests in thirteen files, including idempotency,
+  incremental sync integration, cross-research reuse, ambiguity and the synthetic 21/5/50
+  aggregate. A read-only in-memory dry run over the actual 108 messages reproduced 21
+  identified-outbound companies, 50 no-evidence companies and 5 companies with unambiguous
+  associated inbound replies; direct-sender preference additionally retained one raw association
+  in the shared multi-company thread (6 raw / 5 unambiguous), without hiding the ambiguity.
+  SDR-011.6 initiated no live mailbox import and made no database write or commit; the prior
+  zero-import synchronization at `18:26:22Z` wrote only its mailbox state. SDR-011.6 remains
+  `READY_FOR_HUMAN_REVIEW`; its authorized live acceptance is recorded in SDR-011.7. Evidence:
+  [SDR-011 §16](SDR-011-mailbox-synchronization.md#16-permanent-communication-history-and-previous-contact-contract-sdr-0116-2026-11-28).
+
+- On 2026-11-28 the owner authorized SDR-011.7 live activation. Target database identity was
+  confirmed as PostgreSQL 17.11 / `sdr_assistant` / `sdr` in `sdr-assistant-db` at
+  `127.0.0.1:5433`. A protected pre-migration backup was created outside the repository, verified
+  by matching container/host SHA-256, 17 `TABLE DATA` entries and a complete `pg_restore` read with
+  exit 0. `prisma migrate deploy` applied only `20261128213000_add_communication_history_index`;
+  the ledger is **17/17 applied / 0 unfinished**. The index was rebuilt twice through the actual
+  `rebuildAll()` implementation: **91 logical rows**, 91 unique keys, identical logical digest,
+  136 ms then 54 ms. The live contract returned exactly **71 companies / 21 previously contacted /
+  6 raw associated inbound / 5 unambiguous associated inbound / 50 no evidence / 1 ambiguous
+  thread** (2 ambiguous messages, 2 companies; 108 messages, 78 threads, 87 outbound, 21 inbound;
+  12 associated and 9 unresolved inbound; commercial responses unclassified). **71 index rows
+  across 51 domains and 62 threads** are outside the current research, confirming unrelated
+  correspondence is retained. Sixteen existing tables retained identical counts and content hashes
+  after migration, both rebuilds and restart; authoritative messages (108/87/21), research results
+  (154), recipient queues (71) and account settings (2) are unchanged. The API and web dev services
+  were restarted; `/health` returned `ok` (API PID 76684), web returned 200, and the startup
+  scheduler tick initiated no mailbox import (account `IDLE`, no lease, prior zero-import sync
+  `18:26:22.799Z`, messages still 108). SDR-011.7 made no source or migration-file change, no
+  semantic/LLM/send call and no commit. Recommendation for SDR-012: rebuild `rebuildAll()`
+  synchronously before the eligibility batch and fail closed, then use authoritative
+  `communication_messages` for the final per-company send gate; the index remains a prefilter, not
+  the irreversible-decision source. SDR-011.7 remains `READY_FOR_HUMAN_REVIEW`; human acceptance is
+  required. Evidence:
+  [SDR-011 §17](SDR-011-mailbox-synchronization.md#17-live-communication-history-activation-sdr-0117-2026-11-28).

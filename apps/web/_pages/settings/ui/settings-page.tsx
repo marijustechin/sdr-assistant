@@ -24,6 +24,19 @@ export function SettingsPage() {
 
       <section className="card">
         <div className="card-header">
+          <h2>Mailbox synchronization</h2>
+          <Link href="/settings/mailbox" className="button small">
+            Open
+          </Link>
+        </div>
+        <p className="muted">
+          How often every enabled mailbox is checked, and the automatic
+          synchronization schedule shared by all accounts.
+        </p>
+      </section>
+
+      <section className="card">
+        <div className="card-header">
           <h2>Email accounts</h2>
           <Link href="/settings/email-accounts" className="button small">
             Open

@@ -1,5 +1,7 @@
+export { fetchMailboxSyncStatusClient } from './api/mailbox-sync.client';
 export {
   connectionVerificationResultSchema,
+  describeMailboxSyncFailure,
   describeVerificationFailure,
   emailAccountListSchema,
   emailAccountSchema,
@@ -8,6 +10,11 @@ export {
   emailSecurityModeSchema,
   emailVerificationStatusSchema,
   hasSignatureContent,
+  mailboxCheckResponseSchema,
+  mailboxSyncFolderStatusSchema,
+  mailboxSyncStatusLabel,
+  mailboxSyncStatusSchema,
+  mailboxSyncStatusValueSchema,
   readEmailAccountForm,
   verificationStatusLabel,
 } from './model/schema';
@@ -22,4 +29,8 @@ export type {
   EmailConnectionProtocol,
   EmailSecurityMode,
   EmailVerificationStatus,
+  MailboxCheckResponse,
+  MailboxSyncFolderStatus,
+  MailboxSyncStatus,
+  MailboxSyncStatusValue,
 } from './model/schema';

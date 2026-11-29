@@ -60,6 +60,7 @@ export async function saveSettings(
 
   revalidatePath('/settings');
   revalidatePath('/settings/research');
+  revalidatePath('/settings/mailbox');
 
   return { status: 'saved', settings: result.data };
 }

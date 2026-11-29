@@ -1,7 +1,11 @@
 import Link from 'next/link';
 
-import { fetchEmailAccounts } from '@/entities/email-account';
 import {
+  fetchEmailAccounts,
+  fetchMailboxSyncStatus,
+} from '@/entities/email-account';
+import {
+  EmailAccountMailboxSync,
   EmailAccountTestConnectionsButton,
   EmailAccountToggle,
   EmailAccountVerificationStatus,
@@ -28,6 +32,9 @@ export async function EmailAccountsPage() {
   }
 
   const accounts = result.data;
+  const syncResults = await Promise.all(
+    accounts.map((account) => fetchMailboxSyncStatus(account.id)),
+  );
 
   return (
     <main>
@@ -59,60 +66,73 @@ export async function EmailAccountsPage() {
           </p>
         ) : (
           <ul className="product-list">
-            {accounts.map((account) => (
-              <li key={account.id} className="product-item">
-                <div>
-                  <h2>{account.name}</h2>
-                  <p className="muted">
-                    {account.emailAddress} · {account.senderName}
-                  </p>
-                  <p className="muted">
-                    SMTP {account.smtpHost}:{account.smtpPort}{' '}
-                    {account.smtpSecurity} · IMAP {account.imapHost}:
-                    {account.imapPort} {account.imapSecurity} · Updated{' '}
-                    {formatDateTime(account.updatedAt)}
-                  </p>
+            {accounts.map((account, index) => {
+              const sync = syncResults[index];
 
-                  <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
-                    <EmailAccountVerificationStatus
-                      protocol="SMTP"
-                      status={account.smtpVerificationStatus}
-                      lastCheckedAt={account.smtpLastCheckedAt}
-                      failureCode={account.smtpVerificationFailureCode}
-                    />
-                    <EmailAccountVerificationStatus
-                      protocol="IMAP"
-                      status={account.imapVerificationStatus}
-                      lastCheckedAt={account.imapLastCheckedAt}
-                      failureCode={account.imapVerificationFailureCode}
-                    />
-                  </div>
-                </div>
+              return (
+                <li key={account.id} className="product-item">
+                  <div>
+                    <h2>{account.name}</h2>
+                    <p className="muted">
+                      {account.emailAddress} · {account.senderName}
+                    </p>
+                    <p className="muted">
+                      SMTP {account.smtpHost}:{account.smtpPort}{' '}
+                      {account.smtpSecurity} · IMAP {account.imapHost}:
+                      {account.imapPort} {account.imapSecurity} · Updated{' '}
+                      {formatDateTime(account.updatedAt)}
+                    </p>
 
-                <div className="flex shrink-0 flex-col items-end gap-2">
-                  <span
-                    className={account.enabled ? 'status ok' : 'status muted'}
-                  >
-                    <span className="dot" aria-hidden="true" />
-                    {account.enabled ? 'Enabled' : 'Disabled'}
-                  </span>
+                    <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+                      <EmailAccountVerificationStatus
+                        protocol="SMTP"
+                        status={account.smtpVerificationStatus}
+                        lastCheckedAt={account.smtpLastCheckedAt}
+                        failureCode={account.smtpVerificationFailureCode}
+                      />
+                      <EmailAccountVerificationStatus
+                        protocol="IMAP"
+                        status={account.imapVerificationStatus}
+                        lastCheckedAt={account.imapLastCheckedAt}
+                        failureCode={account.imapVerificationFailureCode}
+                      />
+                    </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <EmailAccountTestConnectionsButton
+                    <EmailAccountMailboxSync
                       accountId={account.id}
                       enabled={account.enabled}
+                      initial={sync?.ok === true ? sync.data : null}
+                      initialError={
+                        sync?.ok === false ? sync.message : undefined
+                      }
                     />
-                    <Link
-                      href={`/settings/email-accounts/${encodeURIComponent(account.id)}/edit`}
-                      className="button small secondary"
-                    >
-                      Edit
-                    </Link>
-                    <EmailAccountToggle account={account} />
                   </div>
-                </div>
-              </li>
-            ))}
+
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    <span
+                      className={account.enabled ? 'status ok' : 'status muted'}
+                    >
+                      <span className="dot" aria-hidden="true" />
+                      {account.enabled ? 'Enabled' : 'Disabled'}
+                    </span>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <EmailAccountTestConnectionsButton
+                        accountId={account.id}
+                        enabled={account.enabled}
+                      />
+                      <Link
+                        href={`/settings/email-accounts/${encodeURIComponent(account.id)}/edit`}
+                        className="button small secondary"
+                      >
+                        Edit
+                      </Link>
+                      <EmailAccountToggle account={account} />
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
