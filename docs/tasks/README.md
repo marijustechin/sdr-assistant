@@ -847,7 +847,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   persistence and no new infrastructure. The accepted policy keeps `SAME_SUBJECT`/`SIMILAR_SUBJECT`
   skipped, `DIFFERENT_SUBJECT`/`NO_EVIDENCE` only potentially eligible behind an independent
   fail-closed sending-policy gate, and treats a prior response about a different offer as not
-  automatically disqualifying. SDR-012.1 is now **`READY_FOR_HUMAN_REVIEW`**: the backend core,
+  automatically disqualifying. SDR-012.1 is now **`DONE / HUMAN_APPROVED`**: the backend core,
   focused synthetic suite and canonical proof are complete, the additive migration is authored but
   **not deployed**, `FirstContactModule` is **not wired** into `AppModule`, the scheduler is
   disabled by default, there is no controller or frontend change, and no live mailbox
@@ -858,7 +858,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   [SDR-012](SDR-012-first-contact-execution.md),
   [SDR-012.1](SDR-012.1-first-contact-execution-core.md).
 
-- 2026-11-29 — **SDR-012.2 `READY_FOR_HUMAN_REVIEW`**: the first-contact API
+- 2026-11-29 — **SDR-012.2 `DONE / HUMAN_APPROVED`**: the first-contact API
   (status/readiness, start-now and scheduled start, pause/resume/cancel, global suppression
   management), the Communication-tab panel, execution presentation, the composition lock and
   the Settings suppression list are implemented. `FirstContactModule` is registered in
@@ -869,7 +869,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   tests, `verify:web` 267 tests, Playwright 73 tests. Evidence:
   [SDR-012.2](SDR-012.2-first-contact-api-and-communication-ui.md).
 
-- 2026-11-29 — **SDR-012.3 `READY_FOR_HUMAN_REVIEW`**: a protected custom-format backup
+- 2026-11-29 — **SDR-012.3 `DONE / HUMAN_APPROVED`**: a protected custom-format backup
   (2,771,771 bytes, SHA-256 `59d84cf8…`) was created and fully read back; exactly the pending
   `20261129070000_add_first_contact_execution` migration was applied (`migrate deploy` exit
   0; ledger 19/19, 0 unfinished), the four tables and six recipient columns were verified,
@@ -885,7 +885,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   migration is now deployed; commercial sending remains unauthorized. Evidence:
   [SDR-012.3](SDR-012.3-database-deployment-and-live-ui-acceptance.md).
 
-- 2026-11-29 — **SDR-012.3 bounded UI corrections `READY_FOR_HUMAN_REVIEW`**: the recipient
+- 2026-11-29 — **SDR-012.3 bounded UI corrections `DONE / HUMAN_APPROVED`**: the recipient
   list now renders persisted domain/email suppression state, shows `Suppressed`, and offers
   `Unsuppress` only for a manual `DOMAIN` entry; independent email/opt-out entries remain and
   the existing real `consolva.lt` entry is untouched. The first-contact form radios and
@@ -897,7 +897,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   LLM request, migration, mailbox synchronization, commit or push. Evidence:
   [SDR-012.3 §10](SDR-012.3-database-deployment-and-live-ui-acceptance.md).
 
-- 2026-11-29 — **SDR-012.4 `READY_FOR_HUMAN_REVIEW`**: a versioned `lt-b2b-v1`
+- 2026-11-29 — **SDR-012.4 `DONE / HUMAN_APPROVED`**: a versioned `lt-b2b-v1`
   Lithuania-only gate now allows only accepted Lithuanian legal-entity role mailboxes with a
   supported commercial legal form and company-owned email, after the existing suppression
   and previous-contact gates. It appends controller identification, privacy information, the
@@ -911,7 +911,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   10 files/82 tests, exit 0. Evidence:
   [SDR-012.4](SDR-012.4-lithuania-b2b-sending-policy.md).
 
-- 2026-11-29 — **SDR-012.6 `READY_FOR_HUMAN_REVIEW`**: the policy evidence path now consumes
+- 2026-11-29 — **SDR-012.6 `DONE / HUMAN_APPROVED`**: the policy evidence path now consumes
   the persisted Stage 04 company profile (legal name, code, VAT, address, city, country,
   sourced emails) with explicit Stage 04/Stage 05/recipient association validation; email
   normalization decodes percent-encoded addresses and classifies role mailboxes; a new
@@ -926,7 +926,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   mailbox synchronization. Evidence:
   [SDR-012.6](SDR-012.6-recipient-evidence-and-normalization-corrections.md).
 
-- 2026-11-30 — **SDR-012.7 `READY_FOR_HUMAN_REVIEW`**: read-only end-to-end dry run against
+- 2026-11-30 — **SDR-012.7 `DONE / HUMAN_APPROVED`**: read-only end-to-end dry run against
   the 71 persisted Thermo Abachi recipients using the real PostgreSQL first-contact store,
   communication-history adapter/index, semantic cache, production eligibility functions and
   the inactive `lt-b2b-v2` gate with a temporary isolated approval document. Result:
@@ -941,7 +941,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   SMTP, scheduler, external enrichment or research change. Evidence:
   [SDR-012.7](SDR-012.7-first-contact-dry-run-acceptance.md).
 
-- 2026-11-30 — **SDR-012.8 `READY_FOR_HUMAN_REVIEW`**: the controlled demonstration was
+- 2026-11-30 — **SDR-012.8 `DONE / HUMAN_APPROVED`**: the controlled demonstration was
   executed and all three emails were received by the owner. Live acceptance found the
   execution completed only on the next scheduled tick after the final send; the lifecycle now
   completes immediately after the final recipient, clears `nextSendAt`, and relies on the

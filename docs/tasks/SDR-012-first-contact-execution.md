@@ -2,7 +2,7 @@
 
 ## 1. Task ID and status
 
-`SDR-012` — `IN_PROGRESS`.
+`SDR-012` — `DONE / HUMAN_APPROVED` (technical acceptance; commercial sending not authorized).
 
 This is the umbrella task for autonomous first-contact execution. It records the accepted
 architecture and product decisions. Implementation is delivered in separately assigned
@@ -166,3 +166,4 @@ is `COMPLETED` and its delivery/history records are preserved. Commercial sendin
 authorized: the Lithuania commercial policy is unconfigured, v2 remains inactive, Latvia has
 no sending policy, and SDR-012A is a separate `TODO` activation task. No commercial
 activation, policy approval or commercial sending has occurred.
+
