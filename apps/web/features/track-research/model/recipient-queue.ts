@@ -1,6 +1,6 @@
 import type {
+  EffectiveEmailSource,
   RecipientQueue,
-  RecipientQueueStatus,
   RecipientSelectionReason,
 } from '@/entities/research/client';
 
@@ -21,11 +21,14 @@ export const RECIPIENT_SELECTION_REASON_LABELS: Record<
   INDIVIDUAL_CONTACT: 'Individual company contact',
 };
 
-export const RECIPIENT_QUEUE_STATUS_LABELS: Record<
-  RecipientQueueStatus,
+export const EFFECTIVE_EMAIL_SOURCE_LABELS: Record<
+  EffectiveEmailSource,
   string
 > = {
-  PREPARED: 'Prepared',
+  PREPARED: 'Prepared address',
+  NORMALIZED: 'Normalized address encoding',
+  PROFILE_OWNED_ALTERNATIVE: 'Profile-owned alternative',
+  PROFILE_LISTED_CROSS_DOMAIN: 'Profile-listed cross-domain address',
 };
 
 export function recipientDisplayName(

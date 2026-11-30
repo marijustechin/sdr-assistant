@@ -116,6 +116,11 @@ function createStore(options: StoreOptions = {}) {
       findUnique: async ({ where }: { where: { id: string } }) =>
         researches.has(where.id) ? { id: where.id } : null,
     },
+    // Composition is unlocked unless a fixture explicitly stores an active
+    // first-contact execution; this stub represents the unlocked state.
+    researchFirstContactExecution: {
+      findUnique: async () => null,
+    },
     emailAccount: {
       findUnique: async ({ where }: { where: { id: string } }) => {
         const account = accounts.get(where.id);

@@ -5,34 +5,54 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { fetchResearchRecipientQueue } = vi.hoisted(() => ({
-  fetchResearchRecipientQueue: vi.fn(),
-}));
+const { fetchResearchRecipientQueue, fetchFirstContactSuppressions } =
+  vi.hoisted(() => ({
+    fetchResearchRecipientQueue: vi.fn(),
+    fetchFirstContactSuppressions: vi.fn(),
+  }));
 
 vi.mock('@/entities/research/client', () => ({
   fetchResearchRecipientQueue,
+  fetchFirstContactSuppressions,
+}));
+
+vi.mock('../api/suppress-company-action', () => ({
+  suppressCompanyAction: vi.fn(),
+}));
+
+vi.mock('../api/unsuppress-company-action', () => ({
+  unsuppressCompanyAction: vi.fn(),
 }));
 
 import type {
+  FirstContactSuppression,
   RecipientQueue,
   RecipientQueueItem,
 } from '@/entities/research/client';
 
 import type { RecipientQueueData } from '../model/recipient-queue';
+import { unsuppressCompanyAction } from '../api/unsuppress-company-action';
 import { ResearchCommunication } from './research-communication';
 
 function item(overrides: Partial<RecipientQueueItem> = {}): RecipientQueueItem {
+  const primaryEmail = overrides.primaryEmail ?? 'sales@alpha-sauna.test';
+
   return {
     id: 'recipient-1',
     companyName: 'Alpha Sauna OÜ',
     domain: 'alpha-sauna.test',
-    primaryEmail: 'sales@alpha-sauna.test',
+    primaryEmail,
+    effectiveEmail: primaryEmail,
+    effectiveEmailSource: 'PREPARED',
     alternativeEmails: ['info@alpha-sauna.test'],
     selectionReason: 'SALES_DEPARTMENT',
     status: 'PREPARED',
+    skipReason: null,
+    lastAttemptAt: null,
     createdAt: '2026-11-27T10:00:00.000Z',
     updatedAt: '2026-11-27T10:00:00.000Z',
     ...overrides,
@@ -46,6 +66,8 @@ function queue(overrides: Partial<RecipientQueue> = {}): RecipientQueue {
       publishedAt: '2026-11-27T10:00:00.000Z',
     },
     prepared: true,
+    frozen: false,
+    newerPublication: null,
     totals: {
       retainedCompanies: 71,
       preparedRecipients: 2,
@@ -75,8 +97,36 @@ function readyQueue(
   return { state: 'ready', queue: queue(overrides) };
 }
 
-function renderCommunication(initial: RecipientQueueData): void {
-  render(<ResearchCommunication researchId="research-1" initial={initial} />);
+function suppression(
+  overrides: Partial<FirstContactSuppression> = {},
+): FirstContactSuppression {
+  return {
+    id: 'suppression-1',
+    scope: 'DOMAIN',
+    value: 'alpha-sauna.test',
+    reason: 'MANUAL',
+    note: null,
+    sourceMessageId: null,
+    createdAt: '2026-11-29T15:14:53.515Z',
+    ...overrides,
+  };
+}
+
+function renderCommunication(
+  initial: RecipientQueueData,
+  suppressions: readonly FirstContactSuppression[] = [],
+): void {
+  fetchFirstContactSuppressions.mockResolvedValue({
+    ok: true,
+    data: suppressions,
+  });
+  render(
+    <ResearchCommunication
+      researchId="research-1"
+      initial={initial}
+      suppressions={suppressions}
+    />,
+  );
 }
 
 function metricValues(): string[] {
@@ -88,9 +138,55 @@ function metricValues(): string[] {
 afterEach(() => {
   cleanup();
   fetchResearchRecipientQueue.mockReset();
+  fetchFirstContactSuppressions.mockReset();
 });
 
 describe('ResearchCommunication', () => {
+  it('distinguishes the prepared address from a policy-selected effective address', () => {
+    renderCommunication(
+      readyQueue({
+        items: [
+          item({
+            primaryEmail: 'contact@info.com',
+            effectiveEmail: 'info@termo-mediena.test',
+            effectiveEmailSource: 'PROFILE_OWNED_ALTERNATIVE',
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.getByText('Prepared address')).toBeTruthy();
+    expect(screen.getByText('contact@info.com')).toBeTruthy();
+    expect(screen.getByText('Effective delivery address')).toBeTruthy();
+    expect(screen.getByText('info@termo-mediena.test')).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Profile-owned alternative\. Used for SMTP and delivery history when policy v2 is active\./,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows a missing effective address without hiding the prepared address', () => {
+    renderCommunication(
+      readyQueue({
+        items: [
+          item({
+            primaryEmail: 'contact@info.com',
+            effectiveEmail: null,
+            effectiveEmailSource: null,
+          }),
+        ],
+      }),
+    );
+
+    expect(screen.getByText('contact@info.com')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'No verified delivery address is available for this recipient.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('renders the prepared queue from the server page without a write or read', () => {
     renderCommunication(readyQueue());
 
@@ -294,13 +390,74 @@ describe('ResearchCommunication', () => {
     expect(metricValues()).toEqual(['71', '71', '63']);
   });
 
-  it('shows the no-alternative state', () => {
+  it('hides the alternatives section when a recipient has none', () => {
     renderCommunication(readyQueue());
 
-    expect(screen.getByText('0 alternative contacts')).toBeTruthy();
+    const beta = screen.getByText('Beta').closest('li');
+    expect(beta).not.toBeNull();
     expect(
-      screen.getByText('No alternative email addresses recorded.'),
+      within(beta as HTMLElement).queryByText('0 alternative contacts'),
+    ).toBeNull();
+    expect(
+      within(beta as HTMLElement).queryByText(
+        'No alternative email addresses recorded.',
+      ),
+    ).toBeNull();
+
+    const alpha = screen.getByText('Alpha Sauna OÜ').closest('li');
+    expect(alpha).not.toBeNull();
+    expect(
+      within(alpha as HTMLElement).getByText('1 alternative contact'),
     ).toBeTruthy();
+  });
+
+  it('shows a persisted domain suppression and unsuppresses only that entry', async () => {
+    vi.mocked(unsuppressCompanyAction).mockResolvedValue({ ok: true });
+    const domain = suppression();
+    renderCommunication(readyQueue(), [domain]);
+
+    const row = screen.getByText('Alpha Sauna OÜ').closest('li');
+    expect(row).not.toBeNull();
+    const alpha = within(row as HTMLElement);
+
+    expect(alpha.getByText('Suppressed')).toBeTruthy();
+    expect(alpha.getByRole('button', { name: 'Unsuppress' })).toBeTruthy();
+    expect(
+      alpha.queryByRole('button', { name: 'Suppress company domain' }),
+    ).toBeNull();
+
+    fireEvent.click(alpha.getByRole('button', { name: 'Unsuppress' }));
+
+    await waitFor(() =>
+      expect(within(row as HTMLElement).queryByText('Suppressed')).toBeNull(),
+    );
+    expect(
+      within(row as HTMLElement).getByRole('button', {
+        name: 'Suppress company domain',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('keeps an independent email suppression after removing the domain entry', async () => {
+    vi.mocked(unsuppressCompanyAction).mockResolvedValue({ ok: true });
+    const domain = suppression();
+    const email = suppression({
+      id: 'email-1',
+      scope: 'EMAIL',
+      value: 'sales@alpha-sauna.test',
+      reason: 'OPT_OUT',
+    });
+    renderCommunication(readyQueue(), [domain, email]);
+
+    const row = screen.getByText('Alpha Sauna OÜ').closest('li');
+    expect(row).not.toBeNull();
+    const alpha = within(row as HTMLElement);
+
+    fireEvent.click(alpha.getByRole('button', { name: 'Unsuppress' }));
+
+    await waitFor(() => expect(alpha.getByText('Suppressed')).toBeTruthy());
+    expect(alpha.queryByRole('button', { name: 'Unsuppress' })).toBeNull();
+    expect(alpha.getByText(/Suppressed independently/)).toBeTruthy();
   });
 
   it('renders an initial load error and retries through the read endpoint', async () => {

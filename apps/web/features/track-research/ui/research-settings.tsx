@@ -42,6 +42,11 @@ type ResearchSettingsProps = {
   readonly researchId: string;
   readonly communication: ResearchCommunicationSettingsData;
   readonly attachments: ResearchAttachmentsData;
+  /** Backend-enforced composition freeze while a first-contact run is active. */
+  readonly compositionLock?: {
+    readonly locked: boolean;
+    readonly reason: string | null;
+  };
   readonly onEmailAccountChange: (emailAccountId: string | null) => void;
   readonly onInitialEmailChange: (initialEmail: ResearchInitialEmail) => void;
   readonly onAttachmentsChange: (
@@ -63,11 +68,14 @@ export function ResearchSettings({
   researchId,
   communication,
   attachments,
+  compositionLock,
   onEmailAccountChange,
   onInitialEmailChange,
   onAttachmentsChange,
 }: ResearchSettingsProps) {
   const router = useRouter();
+  const locked = compositionLock?.locked ?? false;
+  const lockReason = compositionLock?.reason ?? null;
   const [selectedId, setSelectedId] = useState('');
   const [pending, startTransition] = useTransition();
   const [emailPending, startEmailTransition] = useTransition();
@@ -96,6 +104,8 @@ export function ResearchSettings({
   const [body, setBody] = useState(savedInitialEmail?.body ?? '');
 
   function save(emailAccountId: string | null, message: string): void {
+    if (locked) return;
+
     startTransition(async () => {
       const result = await updateResearchEmailAccountAction(
         researchId,
@@ -116,6 +126,8 @@ export function ResearchSettings({
   }
 
   function saveInitialEmail(): void {
+    if (locked) return;
+
     startEmailTransition(async () => {
       const result = await updateResearchInitialEmailAction(
         researchId,
@@ -142,6 +154,8 @@ export function ResearchSettings({
   }
 
   function uploadAttachment(): void {
+    if (locked) return;
+
     if (selectedFile === null || attachments.state !== 'ready') {
       return;
     }
@@ -186,6 +200,8 @@ export function ResearchSettings({
   }
 
   function removeAttachment(attachment: ResearchAttachment): void {
+    if (locked) return;
+
     if (attachments.state !== 'ready') {
       return;
     }
@@ -328,6 +344,13 @@ export function ResearchSettings({
 
   return (
     <>
+      {locked && lockReason !== null && (
+        <section className="card">
+          <h2>Composition locked</h2>
+          <p className="hint">{lockReason}</p>
+        </section>
+      )}
+
       <section className="card">
         <h2>Email account</h2>
         <p className="muted">
@@ -401,7 +424,7 @@ export function ResearchSettings({
               <button
                 type="button"
                 className="button small secondary"
-                disabled={pending}
+                disabled={pending || locked}
                 aria-busy={pending}
                 onClick={() => {
                   save(null, 'Email account assignment removed');
@@ -427,7 +450,7 @@ export function ResearchSettings({
               <select
                 id="research-email-account"
                 value={selectedId}
-                disabled={pending}
+                disabled={pending || locked}
                 onChange={(event) => setSelectedId(event.currentTarget.value)}
               >
                 <option value="">Select an enabled email account</option>
@@ -445,7 +468,7 @@ export function ResearchSettings({
                 <button
                   type="button"
                   className="button"
-                  disabled={pending || selectedId === ''}
+                  disabled={pending || selectedId === '' || locked}
                   aria-busy={pending}
                   onClick={() => {
                     const selected = available.find(
@@ -487,7 +510,7 @@ export function ResearchSettings({
             type="text"
             value={subject}
             maxLength={300}
-            disabled={emailPending}
+            disabled={emailPending || locked}
             onChange={(event) => setSubject(event.currentTarget.value)}
           />
         </div>
@@ -499,7 +522,7 @@ export function ResearchSettings({
             rows={10}
             value={body}
             maxLength={20_000}
-            disabled={emailPending}
+            disabled={emailPending || locked}
             onChange={(event) => setBody(event.currentTarget.value)}
           />
         </div>
@@ -513,7 +536,7 @@ export function ResearchSettings({
           <button
             type="button"
             className="button"
-            disabled={!canSaveInitialEmail}
+            disabled={!canSaveInitialEmail || locked}
             aria-busy={emailPending}
             onClick={saveInitialEmail}
           >
@@ -591,7 +614,7 @@ export function ResearchSettings({
                   id="research-attachment-file"
                   ref={fileInputRef}
                   type="file"
-                  disabled={uploadPending}
+                  disabled={uploadPending || locked}
                   onChange={(event) =>
                     selectFile(event.currentTarget.files?.[0] ?? null)
                   }
@@ -614,7 +637,7 @@ export function ResearchSettings({
                 <button
                   type="button"
                   className="button"
-                  disabled={!canUploadAttachment}
+                  disabled={!canUploadAttachment || locked}
                   aria-busy={uploadPending}
                   onClick={uploadAttachment}
                 >
@@ -638,7 +661,7 @@ export function ResearchSettings({
                         type="button"
                         className="button small secondary"
                         aria-label={`Remove ${attachment.filename}`}
-                        disabled={removePending}
+                        disabled={removePending || locked}
                         aria-busy={removingId === attachment.id}
                         onClick={() => removeAttachment(attachment)}
                       >

@@ -6,6 +6,7 @@ import {
   classifySemanticMessages,
   type SemanticChat,
 } from './communication-history.semantic.classifier.js';
+import type { CommunicationHistoryContract } from './communication-history.types.js';
 import {
   collectKnownIdentities,
   detectOptOut,
@@ -84,11 +85,17 @@ export class CommunicationHistorySemanticService {
   async assessPreviousContact(input: {
     readonly researchId: string;
     readonly companyDomain: string;
+    /**
+     * Preloaded previous-contact contract. A bulk consumer such as first
+     * contact loads it once for the whole batch instead of reloading the entire
+     * research for every company. When omitted the service loads it itself.
+     */
+    readonly contract?: CommunicationHistoryContract;
   }): Promise<SemanticAssessment> {
     const companyDomain = normalizeDomain(input.companyDomain);
-    const contract = await this.history.getPreviousContactForResearch(
-      input.researchId,
-    );
+    const contract =
+      input.contract ??
+      (await this.history.getPreviousContactForResearch(input.researchId));
     const company = contract.companies.find(
       (candidate) => normalizeDomain(candidate.company.domain) === companyDomain,
     );

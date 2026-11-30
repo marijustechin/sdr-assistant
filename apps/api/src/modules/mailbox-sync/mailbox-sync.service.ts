@@ -48,6 +48,7 @@ import type {
   MailboxReaderFactory,
 } from './mailbox-sync.reader.js';
 import type {
+  MailboxAccountCoverage,
   MailboxAccountOutcome,
   MailboxAccountSnapshot,
   MailboxBodyFormat,
@@ -137,6 +138,39 @@ export class MailboxSyncService {
     }
 
     return outcomes;
+  }
+
+  /**
+   * Read-only coverage of every enabled account. A consumer that must act on
+   * the history (first contact) requires `sentFolderFound` and a completed
+   * initial Sent scan before it may treat "no prior message" as usable input.
+   * This method never starts a synchronization.
+   */
+  async getCoverage(): Promise<MailboxAccountCoverage[]> {
+    const accounts = await this.persistence.listEnabledAccounts();
+    const coverage: MailboxAccountCoverage[] = [];
+
+    for (const account of accounts) {
+      const [state, folders] = await Promise.all([
+        this.persistence.getAccountState(account.id),
+        this.persistence.listFolderStates(account.id),
+      ]);
+      const sent =
+        folders.find((folder) => folder.role === 'SENT') ?? null;
+
+      coverage.push({
+        emailAccountId: account.id,
+        emailAddress: account.emailAddress,
+        enabled: account.enabled,
+        status: state?.status ?? 'NOT_SYNCED',
+        sentFolderFound: state?.sentFolderFound ?? false,
+        sentInitialSyncCompleted: sent?.initialSyncCompleted ?? false,
+        lastSuccessAt: state?.lastSuccessAt ?? null,
+        failureCode: state?.failureCode ?? null,
+      });
+    }
+
+    return coverage;
   }
 
   /**

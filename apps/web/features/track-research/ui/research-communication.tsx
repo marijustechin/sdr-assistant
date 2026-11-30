@@ -3,25 +3,41 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
 import {
+  fetchFirstContactSuppressions,
   fetchResearchRecipientQueue,
+  type FirstContactSuppression,
   type RecipientQueue,
 } from '@/entities/research/client';
 import { formatDateTime } from '@/shared/lib/format';
+import { toast } from '@/shared/lib/toast';
 
+import { suppressCompanyAction } from '../api/suppress-company-action';
+import { unsuppressCompanyAction } from '../api/unsuppress-company-action';
 import {
+  RECIPIENT_SKIP_REASON_LABELS,
+  RECIPIENT_STATUS_HINTS,
+  RECIPIENT_STATUS_LABELS,
+  RECIPIENT_STATUS_TONES,
+} from '../model/first-contact';
+import {
+  EFFECTIVE_EMAIL_SOURCE_LABELS,
   RECIPIENT_QUEUE_PAGE_SIZE,
-  RECIPIENT_QUEUE_STATUS_LABELS,
   RECIPIENT_SELECTION_REASON_LABELS,
   recipientDisplayName,
   recipientQueueRange,
   type RecipientQueueData,
 } from '../model/recipient-queue';
+import { recipientSuppressionState } from '../model/suppression-state';
 
 const SEARCH_DELAY_MS = 250;
 
 type ResearchCommunicationProps = {
   readonly researchId: string;
   readonly initial: RecipientQueueData;
+  readonly suppressions: readonly FirstContactSuppression[];
+  /** Bumped when the first-contact execution progresses, to refetch the page. */
+  readonly refreshToken?: number;
+  readonly onSuppressionChanged?: () => void;
 };
 
 /**
@@ -35,6 +51,9 @@ type ResearchCommunicationProps = {
 export function ResearchCommunication({
   researchId,
   initial,
+  suppressions,
+  refreshToken = 0,
+  onSuppressionChanged,
 }: ResearchCommunicationProps) {
   const id = useId();
   const [queue, setQueue] = useState<RecipientQueue | null>(
@@ -47,16 +66,54 @@ export function ResearchCommunication({
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
+  const [suppressionRows, setSuppressionRows] = useState<
+    readonly FirstContactSuppression[]
+  >([...suppressions]);
+  const [suppressingDomain, setSuppressingDomain] = useState<string | null>(
+    null,
+  );
+  const [removingSuppressionId, setRemovingSuppressionId] = useState<
+    string | null
+  >(null);
+  const localSuppressionMutation = useRef(false);
   // The server already rendered the unfiltered first page. Remember which
   // request the mounted view represents so a mount (including React's
   // development StrictMode double effect) never issues a redundant read; any
-  // real query, page or explicit retry change still fetches.
+  // real query, page, explicit retry or execution-progress refresh still fetches.
   const lastRequestKey = useRef(`${researchId}::1`);
+
+  // Re-read the global list when the tab mounts so a suppression created on the
+  // global Settings page is reflected even if the server page was reused.
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchFirstContactSuppressions(controller.signal)
+      .then((result) => {
+        if (
+          controller.signal.aborted ||
+          localSuppressionMutation.current ||
+          !result.ok
+        ) {
+          return;
+        }
+
+        setSuppressionRows(result.data);
+      })
+      .catch(() => {
+        // The server-rendered list remains usable; a failed refresh is not fatal.
+      });
+
+    return () => controller.abort();
+  }, [researchId]);
 
   useEffect(() => {
     const requestKey = `${researchId}:${query}:${page}`;
 
-    if (retryToken === 0 && requestKey === lastRequestKey.current) {
+    if (
+      refreshToken === 0 &&
+      retryToken === 0 &&
+      requestKey === lastRequestKey.current
+    ) {
       return;
     }
     lastRequestKey.current = requestKey;
@@ -92,7 +149,7 @@ export function ResearchCommunication({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [researchId, query, page, retryToken]);
+  }, [researchId, query, page, retryToken, refreshToken]);
 
   function retry(): void {
     setError(null);
@@ -102,6 +159,61 @@ export function ResearchCommunication({
   function changeQuery(next: string): void {
     setQuery(next);
     setPage(1);
+  }
+
+  async function suppressCompany(domain: string): Promise<void> {
+    if (suppressingDomain !== null) return;
+
+    setSuppressingDomain(domain);
+
+    try {
+      const result = await suppressCompanyAction(researchId, domain);
+
+      if (!result.ok) {
+        toast.error('Could not suppress this company', {
+          description: result.message,
+        });
+        return;
+      }
+
+      localSuppressionMutation.current = true;
+      setSuppressionRows((current) => [
+        result.suppression,
+        ...current.filter((entry) => entry.id !== result.suppression.id),
+      ]);
+      toast.success(`Domain ${result.suppression.value} suppressed`);
+      onSuppressionChanged?.();
+    } finally {
+      setSuppressingDomain(null);
+    }
+  }
+
+  async function unsuppressCompany(
+    suppression: FirstContactSuppression,
+  ): Promise<void> {
+    if (removingSuppressionId !== null) return;
+
+    setRemovingSuppressionId(suppression.id);
+
+    try {
+      const result = await unsuppressCompanyAction(researchId, suppression.id);
+
+      if (!result.ok) {
+        toast.error('Could not unsuppress this company', {
+          description: result.message,
+        });
+        return;
+      }
+
+      localSuppressionMutation.current = true;
+      setSuppressionRows((current) =>
+        current.filter((entry) => entry.id !== suppression.id),
+      );
+      toast.success(`Domain ${suppression.value} unsuppressed`);
+      onSuppressionChanged?.();
+    } finally {
+      setRemovingSuppressionId(null);
+    }
   }
 
   if (queue === null) {
@@ -154,10 +266,21 @@ export function ResearchCommunication({
       </div>
 
       <p className="hint">
-        Prepared only. A discovered public email address is not permission to
-        send marketing email: these recipients are not yet eligible or
-        authorized, and sending is not implemented.
+        Prepared automatically from the published Stage 05 result. A prepared
+        recipient is not yet eligible or authorized: the first-contact panel
+        above decides eligibility and controls any send.
       </p>
+
+      {queue.frozen && (
+        <p className="hint">
+          This queue is frozen to its prepared Stage 05 run
+          {queue.newerPublication === null
+            ? '.'
+            : `; a newer publication (${formatDateTime(
+                queue.newerPublication.publishedAt,
+              )}) exists and was not applied while a first-contact execution is present.`}
+        </p>
+      )}
 
       {queue.publication === null ? (
         <p className="muted" role="status">
@@ -244,61 +367,157 @@ export function ResearchCommunication({
             </p>
           ) : (
             <ul className="contact-list recipient-queue-list">
-              {queue.items.map((item) => (
-                <li key={item.id} className="contact-row recipient-queue-row">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="contact-company">
-                        {recipientDisplayName(item.companyName, item.domain)}
-                      </p>
-                      <a
-                        className="muted"
-                        href={`https://${item.domain}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {item.domain}
-                      </a>
+              {queue.items.map((item) => {
+                const suppression = recipientSuppressionState(
+                  suppressionRows,
+                  item,
+                );
+                const removable = suppression.removableDomainSuppression;
+
+                return (
+                  <li key={item.id} className="contact-row recipient-queue-row">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="contact-company">
+                          {recipientDisplayName(item.companyName, item.domain)}
+                        </p>
+                        <a
+                          className="muted"
+                          href={`https://${item.domain}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {item.domain}
+                        </a>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`status ${RECIPIENT_STATUS_TONES[item.status]}`}
+                        >
+                          <span className="dot" aria-hidden="true" />
+                          {RECIPIENT_STATUS_LABELS[item.status]}
+                        </span>
+                        {suppression.suppressed && (
+                          <span className="status muted">
+                            <span className="dot" aria-hidden="true" />
+                            Suppressed
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <span className="status ok">
-                      <span className="dot" aria-hidden="true" />
-                      {RECIPIENT_QUEUE_STATUS_LABELS[item.status]}
-                    </span>
-                  </div>
-
-                  <div>
-                    <p className="company-subtitle">Primary email</p>
-                    <p>{item.primaryEmail}</p>
-                    <p className="hint">
-                      {RECIPIENT_SELECTION_REASON_LABELS[item.selectionReason]}
-                    </p>
-                  </div>
-
-                  <details className="stage05-details">
-                    <summary>
-                      {item.alternativeEmails.length}{' '}
-                      {item.alternativeEmails.length === 1
-                        ? 'alternative contact'
-                        : 'alternative contacts'}
-                    </summary>
-
-                    {item.alternativeEmails.length === 0 ? (
+                    <div>
+                      {item.effectiveEmail !== null &&
+                      item.effectiveEmail !== item.primaryEmail ? (
+                        <>
+                          <p className="company-subtitle">Prepared address</p>
+                          <p>{item.primaryEmail}</p>
+                          <p className="company-subtitle">
+                            Effective delivery address
+                          </p>
+                          <p>{item.effectiveEmail}</p>
+                          <p className="hint">
+                            {item.effectiveEmailSource === null
+                              ? 'Policy-selected delivery address.'
+                              : EFFECTIVE_EMAIL_SOURCE_LABELS[
+                                  item.effectiveEmailSource
+                                ]}
+                            . Used for SMTP and delivery history when policy v2
+                            is active.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="company-subtitle">Primary email</p>
+                          <p>{item.primaryEmail}</p>
+                        </>
+                      )}
+                      {item.effectiveEmail === null && (
+                        <p className="hint">
+                          No verified delivery address is available for this
+                          recipient.
+                        </p>
+                      )}
                       <p className="hint">
-                        No alternative email addresses recorded.
+                        {
+                          RECIPIENT_SELECTION_REASON_LABELS[
+                            item.selectionReason
+                          ]
+                        }
                       </p>
-                    ) : (
-                      <ul className="contact-values">
-                        {item.alternativeEmails.map((email) => (
-                          <li key={email} className="contact-value">
-                            {email}
-                          </li>
-                        ))}
-                      </ul>
+                      {item.status === 'SKIPPED' &&
+                        item.skipReason !== null && (
+                          <p className="hint">
+                            Skipped —{' '}
+                            {RECIPIENT_SKIP_REASON_LABELS[item.skipReason]}.
+                          </p>
+                        )}
+                      {RECIPIENT_STATUS_HINTS[item.status] !== undefined && (
+                        <p className="hint">
+                          {RECIPIENT_STATUS_HINTS[item.status]}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="actions recipient-queue-actions">
+                      {removable !== null ? (
+                        <button
+                          type="button"
+                          className="button small secondary"
+                          disabled={removingSuppressionId !== null}
+                          aria-busy={removingSuppressionId === removable.id}
+                          onClick={() => {
+                            void unsuppressCompany(removable);
+                          }}
+                        >
+                          {removingSuppressionId === removable.id
+                            ? 'Unsuppressing…'
+                            : 'Unsuppress'}
+                        </button>
+                      ) : suppression.suppressed ? (
+                        <p className="hint">
+                          Suppressed independently; manage the entry in
+                          Settings.
+                        </p>
+                      ) : (
+                        <button
+                          type="button"
+                          className="button small secondary"
+                          disabled={suppressingDomain !== null}
+                          aria-busy={suppressingDomain === item.domain}
+                          onClick={() => {
+                            void suppressCompany(item.domain);
+                          }}
+                        >
+                          {suppressingDomain === item.domain
+                            ? 'Suppressing…'
+                            : 'Suppress company domain'}
+                        </button>
+                      )}
+                    </div>
+
+                    {item.alternativeEmails.length > 0 && (
+                      <details className="stage05-details">
+                        <summary>
+                          {item.alternativeEmails.length}{' '}
+                          {item.alternativeEmails.length === 1
+                            ? 'alternative contact'
+                            : 'alternative contacts'}
+                        </summary>
+
+                        <ul className="contact-values">
+                          {item.alternativeEmails.map((email) => (
+                            <li key={email} className="contact-value">
+                              {email}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
                     )}
-                  </details>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
 

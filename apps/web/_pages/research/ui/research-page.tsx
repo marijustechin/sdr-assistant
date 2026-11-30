@@ -3,10 +3,16 @@ import { notFound } from 'next/navigation';
 
 import { fetchEmailAccounts } from '@/entities/email-account';
 import {
+  fetchFirstContactState,
+  fetchFirstContactSuppressions,
   fetchResearch,
   fetchResearchAttachments,
   fetchResearchCommunication,
   prepareResearchRecipientQueue,
+} from '@/entities/research';
+import type {
+  FirstContactStateData,
+  FirstContactSuppression,
 } from '@/entities/research';
 import {
   ResearchWorkspace,
@@ -57,11 +63,15 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
     emailAccountsResult,
     attachmentsResult,
     queueResult,
+    firstContactResult,
+    suppressionsResult,
   ] = await Promise.all([
     fetchResearchCommunication(research.id),
     fetchEmailAccounts(),
     fetchResearchAttachments(research.id),
     prepareResearchRecipientQueue(research.id),
+    fetchFirstContactState(research.id),
+    fetchFirstContactSuppressions(),
   ]);
   const communicationError = communicationResult.ok
     ? emailAccountsResult.ok
@@ -96,6 +106,14 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
     ? { state: 'ready', queue: queueResult.data }
     : { state: 'error', message: queueResult.message };
 
+  const firstContact: FirstContactStateData = firstContactResult.ok
+    ? { state: 'ready', firstContact: firstContactResult.data }
+    : { state: 'error', message: firstContactResult.message };
+
+  const suppressions: readonly FirstContactSuppression[] = suppressionsResult.ok
+    ? suppressionsResult.data
+    : [];
+
   return (
     <main>
       <p className="breadcrumb">
@@ -110,6 +128,8 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
         communication={communication}
         attachments={attachments}
         recipientQueue={recipientQueue}
+        firstContact={firstContact}
+        suppressions={suppressions}
       />
     </main>
   );

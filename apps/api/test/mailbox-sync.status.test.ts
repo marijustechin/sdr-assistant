@@ -10,8 +10,10 @@ import type {
   MailboxMessageRecord,
 } from '../src/modules/mailbox-sync/mailbox-sync.types.js';
 import {
+  FakeMailboxReaderFactory,
   FakeSettingsService,
   InMemoryMailboxPersistence,
+  syncService,
   syntheticAccount,
   testOptions,
 } from './mailbox-sync.test-helpers.js';
@@ -261,5 +263,68 @@ describe('mailbox synchronization status', () => {
     await expect(service.getStatus('missing')).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+});
+
+describe('mailbox coverage projection', () => {
+  it('reports a completed Sent scan without starting a synchronization', async () => {
+    const persistence = new InMemoryMailboxPersistence();
+    const account = syntheticAccount('account-1');
+    persistence.seedAccount(account);
+    await persistence.createAccountState(
+      state(account.id, imapFingerprint(account), {
+        status: 'IDLE',
+        lastSuccessAt: NOW,
+        sentFolderFound: true,
+      }),
+    );
+    await persistence.saveFolderState(folder(account.id, 'SENT'));
+    await persistence.saveFolderState(folder(account.id, 'INBOX'));
+    const service = syncService(
+      persistence,
+      new FakeMailboxReaderFactory(),
+      { ...testOptions(), now: () => NOW },
+    );
+
+    await expect(service.getCoverage()).resolves.toEqual([
+      {
+        emailAccountId: account.id,
+        emailAddress: account.emailAddress,
+        enabled: true,
+        status: 'IDLE',
+        sentFolderFound: true,
+        sentInitialSyncCompleted: true,
+        lastSuccessAt: NOW,
+        failureCode: null,
+      },
+    ]);
+  });
+
+  it('reports an account whose Sent folder or initial scan is missing', async () => {
+    const persistence = new InMemoryMailboxPersistence();
+    const account = syntheticAccount('account-1');
+    persistence.seedAccount(account);
+    await persistence.createAccountState(
+      state(account.id, imapFingerprint(account), {
+        sentFolderFound: false,
+        failureCode: 'MAILBOX_SYNC_FAILED',
+      }),
+    );
+    await persistence.saveFolderState(
+      folder(account.id, 'SENT', { initialSyncCompleted: false }),
+    );
+    const service = syncService(
+      persistence,
+      new FakeMailboxReaderFactory(),
+      { ...testOptions(), now: () => NOW },
+    );
+
+    const [coverage] = await service.getCoverage();
+
+    expect(coverage).toMatchObject({
+      sentFolderFound: false,
+      sentInitialSyncCompleted: false,
+      failureCode: 'MAILBOX_SYNC_FAILED',
+    });
   });
 });

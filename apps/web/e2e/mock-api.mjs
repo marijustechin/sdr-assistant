@@ -823,7 +823,7 @@ const STAGE05_RESULTS = [
  * enters the queue, and the excluded Delta company is absent. Totals are global;
  * `totalItems` reflects only the current search.
  */
-const RECIPIENT_QUEUE_ITEMS = [
+const INITIAL_RECIPIENT_QUEUE_ITEMS = [
   {
     id: 'recipient-alpha',
     companyName: 'Alpha Sauna OÜ',
@@ -832,6 +832,8 @@ const RECIPIENT_QUEUE_ITEMS = [
     alternativeEmails: ['info@alpha-sauna.test'],
     selectionReason: 'SALES_DEPARTMENT',
     status: 'PREPARED',
+    skipReason: null,
+    lastAttemptAt: null,
     createdAt: '2026-11-21T09:31:00.000Z',
     updatedAt: '2026-11-21T09:31:00.000Z',
   },
@@ -843,6 +845,8 @@ const RECIPIENT_QUEUE_ITEMS = [
     alternativeEmails: [],
     selectionReason: 'GENERAL_MAILBOX',
     status: 'PREPARED',
+    skipReason: null,
+    lastAttemptAt: null,
     createdAt: '2026-11-21T09:31:00.000Z',
     updatedAt: '2026-11-21T09:31:00.000Z',
   },
@@ -854,16 +858,30 @@ const RECIPIENT_QUEUE_ITEMS = [
     alternativeEmails: [],
     selectionReason: 'GENERAL_MAILBOX',
     status: 'PREPARED',
+    skipReason: null,
+    lastAttemptAt: null,
     createdAt: '2026-11-21T09:31:00.000Z',
     updatedAt: '2026-11-21T09:31:00.000Z',
   },
 ];
+
+/** Mutable copy; `POST /__reset` restores it between tests. */
+let recipientQueueItems = structuredClone(INITIAL_RECIPIENT_QUEUE_ITEMS);
+
+const firstContactExecutions = new Map();
+const firstContactReadinessOverrides = new Map();
+const firstContactCoverageOverrides = new Map();
+const firstContactNewerPublications = new Map();
+const suppressions = [];
+let suppressionSequence = 0;
 
 function recipientQueuePayload(researchId, searchParams) {
   if (researchId !== 'job-profiles') {
     return {
       publication: null,
       prepared: false,
+      frozen: false,
+      newerPublication: null,
       totals: {
         retainedCompanies: 0,
         preparedRecipients: 0,
@@ -887,14 +905,15 @@ function recipientQueuePayload(researchId, searchParams) {
   );
   const filtered =
     query === ''
-      ? RECIPIENT_QUEUE_ITEMS
-      : RECIPIENT_QUEUE_ITEMS.filter((item) =>
+      ? recipientQueueItems
+      : recipientQueueItems.filter((item) =>
           [item.companyName ?? '', item.domain, item.primaryEmail]
             .join(' ')
             .toLowerCase()
             .includes(query),
         );
   const start = (page - 1) * pageSize;
+  const frozen = firstContactExecutions.has(researchId);
 
   return {
     publication: {
@@ -902,6 +921,10 @@ function recipientQueuePayload(researchId, searchParams) {
       publishedAt: STAGE05_RUN.publishedAt,
     },
     prepared: true,
+    frozen,
+    newerPublication: frozen
+      ? (firstContactNewerPublications.get(researchId) ?? null)
+      : null,
     totals: {
       retainedCompanies: 3,
       preparedRecipients: 3,
@@ -911,6 +934,146 @@ function recipientQueuePayload(researchId, searchParams) {
     page,
     pageSize,
     totalItems: filtered.length,
+  };
+}
+
+function firstContactCounts(researchId) {
+  const counts = {
+    PREPARED: 0,
+    ELIGIBLE: 0,
+    SENDING: 0,
+    SENT: 0,
+    SKIPPED: 0,
+    FAILED: 0,
+    UNCERTAIN: 0,
+  };
+
+  if (researchId === 'job-profiles') {
+    for (const item of recipientQueueItems) counts[item.status] += 1;
+  }
+
+  return counts;
+}
+
+function firstContactCoverage() {
+  return {
+    complete: true,
+    failureCode: null,
+    accounts: [
+      {
+        emailAccountId: 'email-account-e2e',
+        emailAddress: 'sales@example.test',
+        enabled: true,
+        status: 'IDLE',
+        sentFolderFound: true,
+        sentInitialSyncCompleted: true,
+        lastSuccessAt: '2026-11-29T06:00:00.000Z',
+        failureCode: null,
+      },
+    ],
+  };
+}
+
+function firstContactReadiness(researchId) {
+  const overrides = firstContactReadinessOverrides.get(researchId) ?? {};
+  const accountId = researchCommunication.get(researchId) ?? null;
+  const account =
+    accountId === null ? null : (emailAccounts.get(accountId) ?? null);
+  const initialEmail = researchInitialEmail.get(researchId) ?? null;
+  const reasons = [];
+
+  if (accountId === null) {
+    reasons.push('EMAIL_ACCOUNT_NOT_ASSIGNED');
+  } else if (account === null) {
+    reasons.push('EMAIL_ACCOUNT_UNAVAILABLE');
+  } else {
+    if (!account.enabled) reasons.push('EMAIL_ACCOUNT_UNAVAILABLE');
+    if (account.smtpVerificationStatus !== 'VERIFIED') {
+      reasons.push('SMTP_NOT_VERIFIED');
+    }
+  }
+
+  if (initialEmail === null) reasons.push('COMMUNICATION_NOT_CONFIGURED');
+  if (researchId !== 'job-profiles') reasons.push('QUEUE_NOT_PREPARED');
+
+  const policyConfigured = overrides.policyConfigured !== false;
+  if (!policyConfigured) reasons.push('POLICY_NOT_CONFIGURED');
+
+  const execution = firstContactExecutions.get(researchId) ?? null;
+  if (
+    execution !== null &&
+    ['SCHEDULED', 'PREFLIGHT', 'RUNNING', 'PAUSED'].includes(execution.status)
+  ) {
+    reasons.push('EXECUTION_ACTIVE');
+  }
+
+  return {
+    researchCompleted: true,
+    publishedRunId: researchId === 'job-profiles' ? STAGE05_RUN_ID : null,
+    recipientsPrepared: researchId === 'job-profiles',
+    recipientCount:
+      researchId === 'job-profiles' ? recipientQueueItems.length : 0,
+    account:
+      account === null
+        ? null
+        : {
+            id: account.id,
+            name: account.name,
+            emailAddress: account.emailAddress,
+            enabled: account.enabled,
+            smtpVerificationStatus: account.smtpVerificationStatus,
+          },
+    initialEmailConfigured: initialEmail !== null,
+    attachmentCount: (researchAttachments.get(researchId) ?? []).length,
+    policyConfigured,
+    blockingReasons: reasons,
+    ...overrides,
+  };
+}
+
+function firstContactState(researchId) {
+  return {
+    execution: firstContactExecutions.get(researchId) ?? null,
+    counts: firstContactCounts(researchId),
+    readiness: firstContactReadiness(researchId),
+    suppressionCount: suppressions.length,
+    coverage:
+      firstContactCoverageOverrides.get(researchId) ?? firstContactCoverage(),
+  };
+}
+
+function firstContactExecution(overrides = {}) {
+  const now = new Date().toISOString();
+
+  return {
+    id: 'first-contact-e2e',
+    status: 'SCHEDULED',
+    startMode: 'NOW',
+    scheduledAt: now,
+    intervalMinutes: 5,
+    policyVersion: 'first-contact-v1',
+    coverageSnapshot: null,
+    coverageAcknowledgedAt: now,
+    inputFingerprint: 'first-contact-e2e',
+    preflightCompletedAt: null,
+    historyRefreshedAt: null,
+    startedAt: null,
+    lastProgressAt: null,
+    nextSendAt: null,
+    stoppedAt: null,
+    completedAt: null,
+    failureCode: null,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function firstContactStartError(message) {
+  return {
+    statusCode: 409,
+    message,
+    error: 'Conflict',
   };
 }
 
@@ -1451,6 +1614,13 @@ function reset() {
   researchCommunication.clear();
   researchInitialEmail.clear();
   researchAttachments.clear();
+  firstContactExecutions.clear();
+  firstContactReadinessOverrides.clear();
+  firstContactCoverageOverrides.clear();
+  firstContactNewerPublications.clear();
+  suppressions.length = 0;
+  suppressionSequence = 0;
+  recipientQueueItems = structuredClone(INITIAL_RECIPIENT_QUEUE_ITEMS);
   attachmentSequence = 0;
   SETTINGS['research.pageCollection.resultsPerQuery'] = 20;
   SETTINGS['communication.mailboxSync.frequencyPerDay'] = 2;
@@ -2064,6 +2234,290 @@ const server = createServer(async (request, response) => {
     researchCommunication.set(id, emailAccountId);
 
     return send(response, 200, { emailAccountId });
+  }
+
+  const firstContactActionMatch =
+    /^\/research\/([^/]+)\/first-contact\/(start|pause|resume|cancel)$/.exec(
+      path,
+    );
+
+  if (firstContactActionMatch !== null && method === 'POST') {
+    const researchId = decodeURIComponent(firstContactActionMatch[1]);
+    const action = firstContactActionMatch[2];
+    const body = action === 'start' ? await readBody(request) : {};
+    const now = new Date().toISOString();
+
+    if (action === 'start') {
+      const readiness = firstContactReadiness(researchId);
+      const blocking = readiness.blockingReasons.filter(
+        (reason) => reason !== 'EXECUTION_ACTIVE',
+      );
+
+      if (blocking.length > 0) {
+        return send(
+          response,
+          409,
+          firstContactStartError(
+            'The execution is not ready to start; resolve the blocking readiness conditions.',
+          ),
+        );
+      }
+
+      const intervalMinutes = body.intervalMinutes;
+
+      if (
+        !Number.isInteger(intervalMinutes) ||
+        intervalMinutes < 1 ||
+        intervalMinutes > 120
+      ) {
+        return send(response, 400, {
+          statusCode: 400,
+          message: ['intervalMinutes must be an integer between 1 and 120'],
+          error: 'Bad Request',
+        });
+      }
+
+      if (body.acknowledgeCoverage !== true) {
+        return send(response, 400, {
+          statusCode: 400,
+          message: ['The coverage acknowledgement is required'],
+          error: 'Bad Request',
+        });
+      }
+
+      if (body.mode === 'SCHEDULED') {
+        const scheduledAt = Date.parse(String(body.scheduledAt ?? ''));
+
+        if (Number.isNaN(scheduledAt) || scheduledAt <= Date.now()) {
+          return send(response, 400, {
+            statusCode: 400,
+            message: ['The scheduled start must be in the future'],
+            error: 'Bad Request',
+          });
+        }
+
+        firstContactExecutions.set(
+          researchId,
+          firstContactExecution({
+            status: 'SCHEDULED',
+            startMode: 'SCHEDULED',
+            scheduledAt: new Date(scheduledAt).toISOString(),
+            intervalMinutes,
+            coverageAcknowledgedAt: now,
+          }),
+        );
+      } else {
+        firstContactExecutions.set(
+          researchId,
+          firstContactExecution({
+            status: 'RUNNING',
+            startMode: 'NOW',
+            scheduledAt: now,
+            intervalMinutes,
+            coverageAcknowledgedAt: now,
+            preflightCompletedAt: now,
+            historyRefreshedAt: now,
+            startedAt: now,
+            lastProgressAt: now,
+            nextSendAt: now,
+          }),
+        );
+
+        for (const item of recipientQueueItems) {
+          if (item.status === 'PREPARED') item.status = 'ELIGIBLE';
+        }
+      }
+
+      return send(response, 200, firstContactState(researchId));
+    }
+
+    const execution = firstContactExecutions.get(researchId);
+
+    if (execution === undefined) {
+      return notFound(response, 'First-contact execution not found');
+    }
+
+    if (action === 'pause') {
+      execution.status = 'PAUSED';
+      execution.stoppedAt = now;
+    } else if (action === 'resume') {
+      execution.status =
+        execution.preflightCompletedAt === null ? 'SCHEDULED' : 'RUNNING';
+      execution.stoppedAt = null;
+
+      if (execution.status === 'RUNNING') {
+        execution.nextSendAt = now;
+      }
+    } else {
+      execution.status = 'CANCELLED';
+      execution.stoppedAt = now;
+      execution.nextSendAt = null;
+
+      for (const item of recipientQueueItems) {
+        if (item.status === 'ELIGIBLE' || item.status === 'SENDING') {
+          item.status = 'PREPARED';
+        }
+      }
+    }
+
+    execution.updatedAt = now;
+
+    return send(response, 200, firstContactState(researchId));
+  }
+
+  const firstContactMatch = /^\/research\/([^/]+)\/first-contact$/.exec(path);
+
+  if (firstContactMatch !== null && method === 'GET') {
+    const researchId = decodeURIComponent(firstContactMatch[1]);
+
+    return send(response, 200, firstContactState(researchId));
+  }
+
+  if (method === 'POST' && path === '/__first-contact') {
+    const body = await readBody(request);
+    const researchId = String(body.researchId ?? 'job-profiles');
+
+    if (Object.hasOwn(body, 'execution')) {
+      if (body.execution === null) {
+        firstContactExecutions.delete(researchId);
+      } else {
+        firstContactExecutions.set(
+          researchId,
+          firstContactExecution(body.execution ?? {}),
+        );
+      }
+    }
+
+    if (body.readiness !== undefined) {
+      firstContactReadinessOverrides.set(researchId, body.readiness ?? {});
+    }
+
+    if (body.coverage !== undefined) {
+      if (body.coverage === null) {
+        firstContactCoverageOverrides.delete(researchId);
+      } else {
+        firstContactCoverageOverrides.set(researchId, body.coverage);
+      }
+    }
+
+    if (body.newerPublication !== undefined) {
+      if (body.newerPublication === null) {
+        firstContactNewerPublications.delete(researchId);
+      } else {
+        firstContactNewerPublications.set(researchId, body.newerPublication);
+      }
+    }
+
+    if (Array.isArray(body.queueStatuses)) {
+      for (const change of body.queueStatuses) {
+        const item = recipientQueueItems.find(
+          (candidate) => candidate.id === change.id,
+        );
+
+        if (item === undefined) continue;
+
+        item.status = String(change.status ?? item.status);
+        item.skipReason = change.skipReason ?? null;
+        item.lastAttemptAt = change.lastAttemptAt ?? null;
+        item.updatedAt = new Date().toISOString();
+      }
+    }
+
+    return send(response, 200, firstContactState(researchId));
+  }
+
+  if (path === '/communication-suppressions') {
+    if (method === 'GET') {
+      return send(response, 200, suppressions);
+    }
+
+    if (method === 'POST') {
+      const body = await readBody(request);
+      const scope = body.scope;
+      const value =
+        typeof body.value === 'string' ? body.value.trim().toLowerCase() : '';
+
+      if (scope !== 'EMAIL' && scope !== 'DOMAIN') {
+        return send(response, 400, {
+          statusCode: 400,
+          message: ['scope must be EMAIL or DOMAIN'],
+          error: 'Bad Request',
+        });
+      }
+
+      if (value.length < 3 || value.length > 320) {
+        return send(response, 400, {
+          statusCode: 400,
+          message: ['value must be an email address or a domain'],
+          error: 'Bad Request',
+        });
+      }
+
+      if (
+        scope === 'DOMAIN' &&
+        ['gmail.com', 'outlook.com', 'yahoo.com', 'hotmail.com'].includes(value)
+      ) {
+        return send(response, 400, {
+          statusCode: 400,
+          message: [
+            'A public mailbox provider domain cannot be suppressed globally; suppress the exact address instead.',
+          ],
+          error: 'Bad Request',
+        });
+      }
+
+      if (scope === 'EMAIL' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        return send(response, 400, {
+          statusCode: 400,
+          message: ['Enter a valid email address.'],
+          error: 'Bad Request',
+        });
+      }
+
+      const existing = suppressions.find(
+        (row) => row.scope === scope && row.value === value,
+      );
+
+      if (existing !== undefined) {
+        return send(response, 200, existing);
+      }
+
+      suppressionSequence += 1;
+
+      const row = {
+        id: `suppression-${suppressionSequence}`,
+        scope,
+        value,
+        reason: 'MANUAL',
+        note:
+          typeof body.note === 'string' && body.note.trim() !== ''
+            ? body.note.trim()
+            : null,
+        sourceMessageId: null,
+        createdAt: new Date().toISOString(),
+      };
+
+      suppressions.push(row);
+
+      return send(response, 201, row);
+    }
+  }
+
+  const suppressionDeleteMatch = /^\/communication-suppressions\/([^/]+)$/.exec(
+    path,
+  );
+
+  if (suppressionDeleteMatch !== null && method === 'DELETE') {
+    const id = decodeURIComponent(suppressionDeleteMatch[1]);
+    const index = suppressions.findIndex((row) => row.id === id);
+
+    if (index === -1) {
+      return notFound(response, 'Suppression not found');
+    }
+
+    suppressions.splice(index, 1);
+
+    return send(response, 200, { removed: true });
   }
 
   if (method === 'GET' && path === '/research') {

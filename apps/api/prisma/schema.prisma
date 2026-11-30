@@ -56,6 +56,7 @@ model Research {
   attachments     ResearchAttachment[]
   testEmailSends  ResearchTestEmailSend[]
   semanticAssessments CommunicationSemanticAssessment[]
+  firstContactExecution ResearchFirstContactExecution?
 
   @@map("researches")
 }
@@ -178,6 +179,7 @@ model EmailAccount {
   mailboxSyncFolders    MailboxSyncFolder[]
   communicationMessages CommunicationMessage[]
   communicationThreadCounterparties CommunicationThreadCounterparty[]
+  firstContactExecutions ResearchFirstContactExecution[]
 
   @@map("email_accounts")
 }
@@ -220,22 +222,100 @@ enum RecipientSelectionReason {
   INDIVIDUAL_CONTACT
 }
 
-/// Lifecycle of one prepared recipient. V1 has exactly one value on purpose:
-/// a prepared recipient is not eligible, authorized or sent, and no state may
-/// claim otherwise. Sending eligibility, suppression and delivery outcomes
-/// belong to separate future records.
+/// Lifecycle of one prepared recipient. `PREPARED` is the queue state. First
+/// contact (SDR-012) adds the execution states: `ELIGIBLE` after a successful
+/// authoritative eligibility decision, `SENDING` while one SMTP exchange is in
+/// progress (the durable duplicate fence), and the terminal `SENT`, `SKIPPED`,
+/// `FAILED` and `UNCERTAIN` outcomes. `SENT` and `UNCERTAIN` are never
+/// automatically retried; only a new, explicitly started execution may
+/// re-evaluate the other states.
 enum RecipientQueueStatus {
   PREPARED
+  ELIGIBLE
+  SENDING
+  SENT
+  SKIPPED
+  FAILED
+  UNCERTAIN
 }
+
+/// Why a prepared recipient will not receive the initial email. `POLICY_BLOCKED`
+/// is reserved for the independent sending-policy gate; `UNRESOLVED_ATTEMPT`
+/// blocks a duplicate when an earlier delivery attempt has no known outcome.
+enum RecipientSkipReason {
+  SUPPRESSED
+  OPTED_OUT
+  PRIOR_INBOUND
+  PREVIOUSLY_CONTACTED
+  PREVIOUS_CONTACT_UNVERIFIABLE
+  ADDRESS_INVALID
+  DUPLICATE
+  ACCOUNT_UNAVAILABLE
+  POLICY_BLOCKED
+  UNRESOLVED_ATTEMPT
+}
+
+/// Persisted eligibility decision of one first-contact recipient.
+enum FirstContactDecision {
+  NO_EVIDENCE
+  SAME_SUBJECT
+  SIMILAR_SUBJECT
+  DIFFERENT_SUBJECT
+  UNCERTAIN
+  INVALID
+  INBOUND_ONLY
+  SUPPRESSED
+}
+
+/// Lifecycle of one durable first-contact execution per research.
+enum FirstContactStatus {
+  SCHEDULED
+  PREFLIGHT
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELLED
+  FAILED
+}
+
+enum FirstContactStartMode {
+  NOW
+  SCHEDULED
+}
+
+/// `SENDING` is written before the SMTP exchange. A crash leaves it `SENDING`;
+/// recovery converts it to `UNCERTAIN`, which is never retried automatically.
+enum FirstContactSendOutcome {
+  SENDING
+  SENT
+  FAILED
+  UNCERTAIN
+}
+
+enum CommunicationSuppressionScope {
+  EMAIL
+  DOMAIN
+}
+
+enum CommunicationSuppressionReason {
+  OPT_OUT
+  MANUAL
+  HARD_BOUNCE
+}
+
 
 /// One prepared initial-email recipient per retained Stage 05 company.
 ///
-/// The queue is derived, not sent: `status` is always `PREPARED` in V1. The
-/// source publication run and Stage 05 result id preserve provenance. A newer
-/// published run replaces the prepared set while no delivery history exists;
-/// once sending is introduced, recipients with history must be preserved and
-/// marked superseded instead of deleted. Alternative addresses are kept as the
-/// future fallback input for delivery failures.
+/// The queue is derived and, while the research has no first-contact execution,
+/// a newer published run replaces it. Once an execution exists the queue is
+/// frozen: recipients and their delivery attempts are never deleted, even when
+/// a newer Stage 05 publication appears. Alternative addresses are retained as
+/// the future fallback input for delivery failures.
+///
+/// First contact (SDR-012) adds the execution lifecycle. `decision`,
+/// `evidenceSignature` and `evidenceMessageIds` record the authoritative
+/// eligibility decision and the exact message evidence it was based on, so a
+/// changed history can be detected immediately before a send.
 model ResearchRecipient {
   id                 String                  @id @default(cuid())
   researchId         String
@@ -249,8 +329,16 @@ model ResearchRecipient {
   alternativeEmails  String[]                @default([])
   selectionReason    RecipientSelectionReason
   status             RecipientQueueStatus    @default(PREPARED)
+  decision           FirstContactDecision?
+  skipReason         RecipientSkipReason?
+  evidenceSignature  String?
+  evidenceMessageIds String[]                @default([])
+  lastAttemptAt      DateTime?
+  attemptCount       Int                     @default(0)
   createdAt          DateTime                @default(now())
   updatedAt          DateTime                @updatedAt
+
+  firstContactSends  ResearchFirstContactSend[]
 
   @@unique([researchId, domain])
   @@unique([researchId, primaryEmail])
@@ -319,6 +407,115 @@ model ResearchTestEmailSend {
   @@index([researchId, createdAt])
   @@map("research_test_email_sends")
 }
+
+/// One durable autonomous first-contact execution per research.
+///
+/// The row is the scheduling and ownership authority: a persisted
+/// `scheduledAt` decides when the preflight starts, a persisted `nextSendAt`
+/// paces individual emails, and the lease protects one execution from a second
+/// tick or process. `inputFingerprint` binds the run to the account,
+/// composition, attachments and policy it was started with; a material change
+/// fails closed before the next send. `coverageSnapshot` records exactly which
+/// mailbox history the eligibility decisions were based on, including the
+/// owner's acknowledgement.
+model ResearchFirstContactExecution {
+  id                     String                    @id @default(cuid())
+  researchId             String                    @unique
+  research               Research                  @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  emailAccountId         String
+  emailAccount           EmailAccount              @relation(fields: [emailAccountId], references: [id], onDelete: Restrict)
+  status                 FirstContactStatus        @default(SCHEDULED)
+  startMode              FirstContactStartMode
+  scheduledAt            DateTime
+  intervalMinutes        Int
+  policyVersion          String                    @default("first-contact-v1")
+  queueSourceRunId       String?
+  coverageSnapshot       Json?
+  coverageAcknowledgedAt DateTime?
+  inputFingerprint       String?
+  preflightCompletedAt   DateTime?
+  historyRefreshedAt     DateTime?
+  startedAt              DateTime?
+  lastProgressAt         DateTime?
+  nextSendAt             DateTime?
+  stoppedAt              DateTime?
+  completedAt            DateTime?
+  failureCode            String?
+  leaseToken             String?
+  leaseUntil             DateTime?
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+
+  sends ResearchFirstContactSend[]
+
+  @@index([status, scheduledAt])
+  @@index([status, nextSendAt])
+  @@map("research_first_contact_executions")
+}
+
+/// One immutable delivery attempt. The row is created as `SENDING` before the
+/// SMTP exchange and carries the pre-generated Message-ID, so a crash after the
+/// server accepted the message but before the final write can never cause an
+/// automatic second send: recovery turns the attempt into `UNCERTAIN`.
+///
+/// The address and domain are denormalized so an unresolved attempt blocks the
+/// same company in any other research even when no authoritative `SMTP_SEND`
+/// message row exists yet.
+model ResearchFirstContactSend {
+  id              String                      @id @default(cuid())
+  executionId     String
+  execution       ResearchFirstContactExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+  recipientId     String
+  recipient       ResearchRecipient             @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  emailAccountId  String
+  recipientAddress String
+  recipientDomain String
+  rfcMessageId    String
+  outcome         FirstContactSendOutcome       @default(SENDING)
+  failureCode     String?
+  failureMessage  String?
+  attemptedAt     DateTime
+  completedAt     DateTime?
+  createdAt       DateTime                      @default(now())
+
+  @@index([recipientId, createdAt])
+  @@index([recipientAddress])
+  @@index([recipientDomain])
+  @@index([outcome, attemptedAt])
+  @@map("research_first_contact_sends")
+}
+
+/// Global do-not-contact memory, independent of a research and of a mailbox.
+/// An opt-out is stored at the scope it was actually expressed at: an exact
+/// address unless a company-wide refusal was explicitly justified. The semantic
+/// layer can add evidence-derived entries but can never remove one.
+model CommunicationSuppression {
+  id              String                        @id @default(cuid())
+  scope           CommunicationSuppressionScope
+  value           String
+  reason          CommunicationSuppressionReason
+  note            String?
+  sourceMessageId String?
+  createdAt       DateTime                      @default(now())
+
+  @@unique([scope, value])
+  @@index([value])
+  @@map("communication_suppressions")
+}
+
+/// Database-backed global mutex for actual SMTP exchanges. The in-process tick
+/// is not sufficient across processes, so every SMTP send must hold this lease.
+/// A stale lease expires and is taken over by the next sender.
+model FirstContactSendLock {
+  id         String    @id
+  ownerToken String?
+  acquiredAt DateTime?
+  expiresAt  DateTime?
+  updatedAt  DateTime  @updatedAt
+
+  @@map("first_contact_send_lock")
+}
+
 
 /// One stored value per registered setting key. The code registry owns the
 /// schema and the default; this table only holds values that were explicitly

@@ -1,0 +1,111 @@
+/**
+ * Narrow ports around the existing components.
+ *
+ * The execution core never opens a mailbox, composes vendor-specific messages or
+ * calls a provider directly. Each port is implemented by a thin adapter over an
+ * existing module and replaced by a deterministic fake in the focused tests.
+ */
+
+import type { CommunicationHistoryContract } from '../communication-history/communication-history.types.js';
+import type { ComposedOutreachEmail } from '../outreach-email/outreach-email.types.js';
+
+import type {
+  DeliveryResult,
+  EmailAccountSnapshot,
+  MailboxCoverage,
+  PolicyDecision,
+  RecipientEvidence,
+  RecipientPolicyEvidence,
+  SemanticAssessmentView,
+} from './first-contact.types.js';
+
+export interface FirstContactMailboxPort {
+  /** Fresh synchronization of every enabled account plus its coverage state. */
+  syncMailboxes(): Promise<MailboxCoverage>;
+  /**
+   * Incremental cursor-based synchronization of the execution's own account,
+   * used before an SMTP exchange to see newly received objections without a full
+   * all-account import.
+   */
+  syncAccount(emailAccountId: string): Promise<MailboxCoverage>;
+  /** Current synchronization state without starting a run; used for readiness. */
+  getCoverage(): Promise<MailboxCoverage>;
+}
+
+export interface FirstContactHistoryPort {
+  /** Synchronous rebuild of the derived counterpart index; fail closed. */
+  rebuildIndex(): Promise<void>;
+  /** One preloaded authoritative contract used by the eligibility batch. */
+  getContract(researchId: string): Promise<CommunicationHistoryContract>;
+  /** Authoritative message evidence for one company, independent of the index. */
+  getRecipientEvidence(input: {
+    readonly addresses: readonly string[];
+    readonly domain: string;
+    /**
+     * When set, messages created after this instant are also scanned directly,
+     * so a message written after the last index refresh cannot be missed. The
+     * scan is bounded by what actually changed since that instant.
+     */
+    readonly since?: Date;
+  }): Promise<RecipientEvidence>;
+  /** Best-effort index refresh after a new local outbound message. */
+  indexThread(emailAccountId: string, threadKey: string): Promise<void>;
+  /** Sender address of each stored message, used to scope a detected opt-out. */
+  getMessageSenders(
+    messageIds: readonly string[],
+  ): Promise<Map<string, string>>;
+}
+
+export interface FirstContactSemanticPort {
+  assess(input: {
+    readonly researchId: string;
+    readonly companyDomain: string;
+    /** Preloaded contract for the bulk batch; omitted for a reassessment. */
+    readonly contract?: CommunicationHistoryContract;
+  }): Promise<SemanticAssessmentView>;
+}
+
+export interface FirstContactDeliveryPort {
+  send(input: {
+    readonly researchId: string;
+    readonly account: EmailAccountSnapshot;
+    readonly message: ComposedOutreachEmail;
+  }): Promise<DeliveryResult>;
+}
+
+/**
+ * Independent, fail-closed sending-policy gate. The production provider is
+ * intentionally unconfigured until a jurisdiction-specific policy is approved;
+ * tests inject an explicit allow decision.
+ */
+export interface FirstContactPolicyGate {
+  isConfigured(): boolean;
+  /**
+   * Optional research-scoped configuration check. It keeps a demonstration-only
+   * policy from making unrelated commercial research appear configured.
+   */
+  isConfiguredFor?(researchId: string): boolean;
+  /** Version stored on a new execution; identifies the applicable policy. */
+  version(): string;
+  /** Localized sender/transparency/opt-out block appended to every message. */
+  messageFooter(): string | null;
+  assertLaunchAllowed(input: {
+    readonly researchId: string;
+    readonly targetCountry: string;
+    readonly coverageAcknowledged: boolean;
+  }): PolicyDecision;
+  assertSendAllowed(input: {
+    readonly researchId: string;
+    readonly targetCountry: string;
+    readonly recipient: RecipientPolicyEvidence;
+  }): PolicyDecision;
+}
+
+export interface FirstContactMessageIds {
+  /** Returns a canonical Message-ID without angle brackets. */
+  create(senderAddress: string): string;
+}
+
+export interface FirstContactBodyCipher {
+  encrypt(text: string): Uint8Array;
+}

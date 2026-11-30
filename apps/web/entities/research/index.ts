@@ -3,6 +3,16 @@ export {
   removeResearchAttachment,
   uploadResearchAttachment,
 } from './api/attachments.server';
+export {
+  addFirstContactSuppression,
+  cancelFirstContact,
+  fetchFirstContactState,
+  fetchFirstContactSuppressions,
+  pauseFirstContact,
+  removeFirstContactSuppression,
+  resumeFirstContact,
+  startFirstContact,
+} from './api/first-contact.server';
 export { sendTestEmail } from './api/test-email.server';
 export {
   fetchResearch,
@@ -40,6 +50,40 @@ export type {
   ResearchInitialEmail,
 } from './model/communication';
 export {
+  coverageSnapshotSchema,
+  firstContactCountsSchema,
+  firstContactExecutionSchema,
+  firstContactReadinessSchema,
+  firstContactStartModeSchema,
+  firstContactStateSchema,
+  firstContactStatusSchema,
+  firstContactSuppressionListSchema,
+  firstContactSuppressionSchema,
+  mailboxAccountCoverageSchema,
+  mailboxCoverageSchema,
+  recipientSkipReasonSchema,
+  recipientStatusSchema,
+  removeSuppressionResultSchema,
+  suppressionReasonSchema,
+  suppressionScopeSchema,
+} from './model/first-contact';
+export type {
+  CoverageSnapshot,
+  FirstContactCounts,
+  FirstContactExecution,
+  FirstContactReadiness,
+  FirstContactStartMode,
+  FirstContactState,
+  FirstContactStateData,
+  FirstContactStatus,
+  FirstContactSuppression,
+  MailboxAccountCoverage,
+  MailboxCoverage,
+  StartFirstContactRequest,
+  SuppressionReason,
+  SuppressionScope,
+} from './model/first-contact';
+export {
   recipientQueueItemSchema,
   recipientQueuePublicationSchema,
   recipientQueueSchema,
@@ -54,6 +98,7 @@ export type {
   RecipientQueueStatus,
   RecipientQueueTotals,
   RecipientSelectionReason,
+  RecipientSkipReason,
 } from './model/recipient-queue';
 export {
   PROFILING_SUMMARY_KEYS,

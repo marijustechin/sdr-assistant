@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 
 import { EmailAccountsModule } from './modules/email-accounts/email-accounts.module.js'
+import { FirstContactModule } from './modules/first-contact/first-contact.module.js'
 import { HealthModule } from './modules/health/health.module.js'
 import { LeadQualificationModule } from './modules/lead-qualification/lead-qualification.module.js'
 import { MailboxSyncModule } from './modules/mailbox-sync/mailbox-sync.module.js'
@@ -23,6 +24,7 @@ import { SettingsModule } from './modules/settings/settings.module.js'
     LeadQualificationModule,
     OutreachEmailModule,
     MailboxSyncModule,
+    FirstContactModule,
   ],
 })
 export class AppModule {}

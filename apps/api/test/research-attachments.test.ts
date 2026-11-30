@@ -39,6 +39,10 @@ function createStore(researches: readonly string[] = ['research-1']) {
       findUnique: async ({ where }: { where: { id: string } }) =>
         knownResearches.has(where.id) ? { id: where.id } : null,
     },
+    // Unlocked fixtures: no first-contact execution exists.
+    researchFirstContactExecution: {
+      findUnique: async () => null,
+    },
     researchAttachment: {
       findMany: async ({ where }: { where: { researchId: string } }) =>
         [...rows.values()]

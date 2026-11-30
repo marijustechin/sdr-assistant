@@ -50,6 +50,16 @@ Rules:
 | SDR-011.7 | Live Communication History Activation | DONE / HUMAN_APPROVED | [SDR-011 §17](SDR-011-mailbox-synchronization.md#17-live-communication-history-activation-sdr-0117-2026-11-28) |
 | SDR-011.10 | Autonomous Semantic Previous-Contact Classification | DONE / HUMAN_APPROVED | [SDR-011 §18](SDR-011-mailbox-synchronization.md#18-autonomous-semantic-previous-contact-classification-sdr-01110-2026-11-28) |
 | SDR-011.11 | Final Semantic Service Acceptance | DONE / HUMAN_APPROVED | [SDR-011 §19](SDR-011-mailbox-synchronization.md#19-final-semantic-service-acceptance-sdr-01111-2026-11-28) |
+| SDR-012 | First Contact Execution | DONE / HUMAN_APPROVED (technical acceptance; commercial sending not authorized) | [SDR-012-first-contact-execution.md](SDR-012-first-contact-execution.md) |
+| SDR-012.1 | First Contact Execution Core | DONE / HUMAN_APPROVED | [SDR-012.1-first-contact-execution-core.md](SDR-012.1-first-contact-execution-core.md) |
+| SDR-012.2 | First Contact API and Communication UI | DONE / HUMAN_APPROVED | [SDR-012.2-first-contact-api-and-communication-ui.md](SDR-012.2-first-contact-api-and-communication-ui.md) |
+| SDR-012.3 | Database Deployment and Live UI Acceptance | DONE / HUMAN_APPROVED | [SDR-012.3-database-deployment-and-live-ui-acceptance.md](SDR-012.3-database-deployment-and-live-ui-acceptance.md) |
+| SDR-012.4 | Lithuania B2B Sending Policy | DONE / HUMAN_APPROVED | [SDR-012.4-lithuania-b2b-sending-policy.md](SDR-012.4-lithuania-b2b-sending-policy.md) |
+| SDR-012.5 | Recipient Eligibility Evidence Analysis | DONE / HUMAN_APPROVED | [SDR-012.5-recipient-eligibility-analysis.md](SDR-012.5-recipient-eligibility-analysis.md) |
+| SDR-012.6 | Recipient Evidence and Normalization Corrections | DONE / HUMAN_APPROVED | [SDR-012.6-recipient-evidence-and-normalization-corrections.md](SDR-012.6-recipient-evidence-and-normalization-corrections.md) |
+| SDR-012.7 | First-Contact Dry-Run Acceptance | DONE / HUMAN_APPROVED | [SDR-012.7-first-contact-dry-run-acceptance.md](SDR-012.7-first-contact-dry-run-acceptance.md) |
+| SDR-012.8 | Controlled First-Contact Demonstration | DONE / HUMAN_APPROVED | [SDR-012.8-controlled-first-contact-demonstration.md](SDR-012.8-controlled-first-contact-demonstration.md) |
+| SDR-012A | Commercial Sending Policy Activation | TODO | [SDR-012A-commercial-sending-policy-activation.md](SDR-012A-commercial-sending-policy-activation.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -829,3 +839,130 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   the irreversible-decision source. SDR-011.7 remains `READY_FOR_HUMAN_REVIEW`; human acceptance is
   required. Evidence:
   [SDR-011 §17](SDR-011-mailbox-synchronization.md#17-live-communication-history-activation-sdr-0117-2026-11-28).
+- SDR-012 and its implementation milestone SDR-012.1 were registered on 2026-11-29 after the
+  human owner accepted the first-contact engineering consultation and supplied binding product
+  decisions. The accepted architecture is PostgreSQL-backed execution state, persisted
+  `scheduledAt`/`nextSendAt`, a lightweight in-process scheduler, durable ownership and
+  recipient fencing, persistent delivery attempts, global suppression, local `SMTP_SEND`
+  persistence and no new infrastructure. The accepted policy keeps `SAME_SUBJECT`/`SIMILAR_SUBJECT`
+  skipped, `DIFFERENT_SUBJECT`/`NO_EVIDENCE` only potentially eligible behind an independent
+  fail-closed sending-policy gate, and treats a prior response about a different offer as not
+  automatically disqualifying. SDR-012.1 is now **`READY_FOR_HUMAN_REVIEW`**: the backend core,
+  focused synthetic suite and canonical proof are complete, the additive migration is authored but
+  **not deployed**, `FirstContactModule` is **not wired** into `AppModule`, the scheduler is
+  disabled by default, there is no controller or frontend change, and no live mailbox
+  synchronization, LLM request, email send, database modification, commit or push occurred.
+  The API must not be restarted against an unmigrated database because the queue and composition
+  paths now read the new execution table. Later milestones SDR-012.2–012.4 are recorded in the
+  parent document but are **not registered or authorized**. Evidence:
+  [SDR-012](SDR-012-first-contact-execution.md),
+  [SDR-012.1](SDR-012.1-first-contact-execution-core.md).
+
+- 2026-11-29 — **SDR-012.2 `READY_FOR_HUMAN_REVIEW`**: the first-contact API
+  (status/readiness, start-now and scheduled start, pause/resume/cancel, global suppression
+  management), the Communication-tab panel, execution presentation, the composition lock and
+  the Settings suppression list are implemented. `FirstContactModule` is registered in
+  `AppModule`, but the scheduler stays disabled by default and the fail-closed policy denies
+  every launch and send, so no real execution or email can start. The migration remains
+  **not deployed** and the live API was not restarted; deployment, policy approval and live
+  acceptance are separate authorized milestones. Canonical proof passed: API build and 131
+  tests, `verify:web` 267 tests, Playwright 73 tests. Evidence:
+  [SDR-012.2](SDR-012.2-first-contact-api-and-communication-ui.md).
+
+- 2026-11-29 — **SDR-012.3 `READY_FOR_HUMAN_REVIEW`**: a protected custom-format backup
+  (2,771,771 bytes, SHA-256 `59d84cf8…`) was created and fully read back; exactly the pending
+  `20261129070000_add_first_contact_execution` migration was applied (`migrate deploy` exit
+  0; ledger 19/19, 0 unfinished), the four tables and six recipient columns were verified,
+  and all preservation hashes match. The API and web were restarted after a one-line
+  `OutreachMessageBuilder` DI import fix; both are healthy. Read-only live UI acceptance on
+  research `cmww8smxb0000z4swhooukamv` confirmed 71 `PREPARED` recipients, the preserved
+  PremiumTimberHub account, initial email, signature and PDF attachment, complete coverage,
+  the empty global suppression page and the deny-by-default policy blocker with a disabled
+  Start control. The first-contact scheduler remains disabled; no execution, delivery
+  attempt or suppression row exists. The existing mailbox scheduler performed its normal
+  startup IMAP catch-up (automatic, not manually invoked) and returned to `IDLE`. The
+  acceptance proof printed 23 `PASS` checks plus `UI_ACCEPTANCE=PASS` and exited 0. The
+  migration is now deployed; commercial sending remains unauthorized. Evidence:
+  [SDR-012.3](SDR-012.3-database-deployment-and-live-ui-acceptance.md).
+
+- 2026-11-29 — **SDR-012.3 bounded UI corrections `READY_FOR_HUMAN_REVIEW`**: the recipient
+  list now renders persisted domain/email suppression state, shows `Suppressed`, and offers
+  `Unsuppress` only for a manual `DOMAIN` entry; independent email/opt-out entries remain and
+  the existing real `consolva.lt` entry is untouched. The first-contact form radios and
+  acknowledgement checkbox are intrinsic-width beside their labels, the interval/scheduled
+  inputs are compact, recipient rows are tighter, and zero-alternative rows no longer render
+  an expandable section. The suppression count now refreshes while idle; global Settings
+  changes are re-read on tab mount. Canonical proof passed: `verify:web` 274 tests plus 12
+  focused Playwright scenarios (`12 passed`), exit 0. No send, execution, policy activation,
+  LLM request, migration, mailbox synchronization, commit or push. Evidence:
+  [SDR-012.3 §10](SDR-012.3-database-deployment-and-live-ui-acceptance.md).
+
+- 2026-11-29 — **SDR-012.4 `READY_FOR_HUMAN_REVIEW`**: a versioned `lt-b2b-v1`
+  Lithuania-only gate now allows only accepted Lithuanian legal-entity role mailboxes with a
+  supported commercial legal form and company-owned email, after the existing suppression
+  and previous-contact gates. It appends controller identification, privacy information, the
+  GDPR 6(1)(f) statement and the Lithuanian reply-based opt-out instruction to plain-text and
+  HTML messages, and persists opt-out evidence including a fail-closed sender-mapping
+  fallback. Live sending remains disabled: `FIRST_CONTACT_LITHUANIA_B2B_POLICY` is absent, so
+  the existing unconfigured gate still reports `POLICY_NOT_CONFIGURED`; no execution or
+  delivery row exists. Owner-supplied approval/controller/privacy/LIA details are required
+  before a separate activation task. Current evidence supports 9 of the 71 queued
+  recipients; the other 62 are skipped rather than guessed. Canonical proof: API build +
+  10 files/82 tests, exit 0. Evidence:
+  [SDR-012.4](SDR-012.4-lithuania-b2b-sending-policy.md).
+
+- 2026-11-29 — **SDR-012.6 `READY_FOR_HUMAN_REVIEW`**: the policy evidence path now consumes
+  the persisted Stage 04 company profile (legal name, code, VAT, address, city, country,
+  sourced emails) with explicit Stage 04/Stage 05/recipient association validation; email
+  normalization decodes percent-encoded addresses and classifies role mailboxes; a new
+  inactive `lt-b2b-v2` gate distinguishes explicit, corroborated missing-country,
+  insufficient and foreign/contradictory evidence, and accepts IĮ as a legal person. A
+  read-only comparison of the current 71 recipients shows 9 old-policy eligible → 17 v2
+  eligible (13 explicit, 4 corroborated), with 8 newly eligible; prior-contact evidence
+  reduces the practical ceiling to about 10. Existing queue rows were not rewritten. Per-send
+  cursor-based synchronization of the execution's account now checks objection freshness
+  before each exchange and fails closed if it cannot complete. Canonical proof: API build +
+  13 files/125 tests, exit 0. No activation, sending, LLM, external enrichment, migration or
+  mailbox synchronization. Evidence:
+  [SDR-012.6](SDR-012.6-recipient-evidence-and-normalization-corrections.md).
+
+- 2026-11-30 — **SDR-012.7 `READY_FOR_HUMAN_REVIEW`**: read-only end-to-end dry run against
+  the 71 persisted Thermo Abachi recipients using the real PostgreSQL first-contact store,
+  communication-history adapter/index, semantic cache, production eligibility functions and
+  the inactive `lt-b2b-v2` gate with a temporary isolated approval document. Result:
+  **17 policy-eligible**, **10 final potentially eligible**, **21 with prior communication
+  evidence overall / 7 among policy-eligible**, **1 suppressed (Consolva, still suppressed)**,
+  and **6 semantic-pending** recipients requiring a live LLM call; no LLM call was made.
+  History coverage complete (1 account, Sent complete); no execution or delivery attempt was
+  created; DB execution/send counts unchanged. The Communication queue API/UI now exposes and
+  distinguishes the prepared address from the policy-selected effective delivery address, and
+  the send path records the effective address in attempts and outbound history. Canonical
+  proof: API build + dry run + targeted API tests + `verify:web`, exit 0. No activation,
+  SMTP, scheduler, external enrichment or research change. Evidence:
+  [SDR-012.7](SDR-012.7-first-contact-dry-run-acceptance.md).
+
+- 2026-11-30 — **SDR-012.8 `READY_FOR_HUMAN_REVIEW`**: the controlled demonstration was
+  executed and all three emails were received by the owner. Live acceptance found the
+  execution completed only on the next scheduled tick after the final send; the lifecycle now
+  completes immediately after the final recipient, clears `nextSendAt`, and relies on the
+  existing terminal UI/polling behavior. Duplicate limitation strings are deduplicated before
+  rendering. Read-only PostgreSQL acceptance confirms 3 `SENT` recipients, 3 successful
+  attempts, 3 `SMTP_SEND` history rows, unique Message-IDs, 210 s attempt gaps with the
+  configured 3-minute interval, no duplicates, no commercial attempts, and preserved records;
+  Lithuanian and Latvian commercial research remain `POLICY_NOT_CONFIGURED`. Canonical proof:
+  API build + 20 send tests + `verify:web` (276 tests) + DB/API acceptance, exit 0. No email,
+  reseed, reset, policy activation or commercial change. Evidence:
+  [SDR-012.8](SDR-012.8-controlled-first-contact-demonstration.md).
+
+- 2026-11-30 — **SDR-012 technical acceptance / closure**: the owner accepted the first-contact
+  execution implementation and the controlled live demonstration. All three approved test
+  messages were received; PostgreSQL shows three `SENT` recipients, three successful attempts,
+  three matching `SMTP_SEND` history rows, unique Message-IDs, no duplicate sends and no
+  commercial attempts. The demonstration execution is `COMPLETED` with `completedAt` and no
+  `nextSendAt`; SDR-012.1–.8 are `DONE / HUMAN_APPROVED`. This is **technical acceptance only**:
+  it does not authorize commercial sending. Lithuanian and Latvian commercial sending remain
+  disabled. SDR-012A is registered as a separate `TODO` task for approved Lithuania v2 and
+  Latvia policy, controller/privacy/LIA documentation, final eligibility verification and
+  controlled commercial activation. Evidence:
+  [SDR-012.8](SDR-012.8-controlled-first-contact-demonstration.md),
+  [SDR-012A](SDR-012A-commercial-sending-policy-activation.md).

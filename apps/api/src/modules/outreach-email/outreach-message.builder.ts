@@ -184,6 +184,12 @@ function composeText(input: OutreachMessageInput): string {
     blocks.push(signatureParts.join('\n'));
   }
 
+  const footer = input.footer?.trim() ?? '';
+
+  if (footer !== '') {
+    blocks.push(footer);
+  }
+
   return blocks.join('\n\n');
 }
 
@@ -223,6 +229,14 @@ function composeHtml(input: OutreachMessageInput): string {
     );
   }
 
+  const footer = input.footer?.trim() ?? '';
+
+  if (footer !== '') {
+    blocks.push(
+      `<div style="margin-top:16px;padding-top:12px;border-top:1px solid #dddddd;color:#555555;font-size:12px;">${renderHtmlText(footer)}</div>`,
+    );
+  }
+
   return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111111;">${blocks.join('')}</div>`;
 }
 
@@ -237,6 +251,7 @@ export function buildOutreachEmail(
     text: composeText(input),
     html: composeHtml(input),
     attachments: input.attachments,
+    ...(input.messageId === undefined ? {} : { messageId: input.messageId }),
   };
 }
 

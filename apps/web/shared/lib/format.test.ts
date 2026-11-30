@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDate, formatDateTime, formatTime, shortenId } from './format';
+import {
+  formatDate,
+  formatDateTime,
+  formatTime,
+  parseVilniusDateTime,
+  shortenId,
+} from './format';
 
 describe('formatDate / formatTime', () => {
   it('renders Lithuanian winter time (UTC+2)', () => {
@@ -35,6 +41,26 @@ describe('formatDate / formatTime', () => {
     expect(formatDate('not-a-date')).toBe('—');
     expect(formatTime('not-a-date')).toBe('—');
     expect(formatDateTime('not-a-date')).toBe('—');
+  });
+});
+
+describe('parseVilniusDateTime', () => {
+  it('maps a winter wall clock to the UTC instant', () => {
+    expect(parseVilniusDateTime('2026-11-29T09:30')?.toISOString()).toBe(
+      '2026-11-29T07:30:00.000Z',
+    );
+  });
+
+  it('maps a summer wall clock to the UTC instant', () => {
+    expect(parseVilniusDateTime('2026-07-01T09:30')?.toISOString()).toBe(
+      '2026-07-01T06:30:00.000Z',
+    );
+  });
+
+  it('rejects an invalid or incomplete value', () => {
+    expect(parseVilniusDateTime('')).toBeNull();
+    expect(parseVilniusDateTime('2026-11-29')).toBeNull();
+    expect(parseVilniusDateTime('29/11/2026 09:30')).toBeNull();
   });
 });
 

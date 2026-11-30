@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ResearchResponse } from '@/entities/research';
 import {
   parseResearchResult,
   resumeResearch,
+  type FirstContactStateData,
+  type FirstContactSuppression,
   type ResearchAttachment,
   type ResearchInitialEmail,
 } from '@/entities/research/client';
@@ -14,14 +16,17 @@ import { formatDateTime, shortenId } from '@/shared/lib/format';
 import { toast } from '@/shared/lib/toast';
 
 import type { ResearchSection } from '../model/sections';
+import { isFirstContactActive } from '../model/first-contact';
 import type { RecipientQueueData } from '../model/recipient-queue';
 import type {
   ResearchAttachmentsData,
   ResearchCommunicationSettingsData,
 } from '../model/research-settings';
 import { buildMarketSummary } from '../model/market-view';
+import { useFirstContactPolling } from '../model/use-first-contact-polling';
 import { useResearchPolling } from '../model/use-research-polling';
 import { useStage05Contacts } from '../model/use-stage05-contacts';
+import { FirstContactPanel } from './first-contact-panel';
 import { ResearchCommunication } from './research-communication';
 import { ResearchCompanies } from './research-companies';
 import { ResearchContacts } from './research-contacts';
@@ -38,6 +43,8 @@ type ResearchWorkspaceProps = {
   communication: ResearchCommunicationSettingsData;
   attachments: ResearchAttachmentsData;
   recipientQueue: RecipientQueueData;
+  firstContact: FirstContactStateData;
+  suppressions: readonly FirstContactSuppression[];
 };
 
 const SPINNER_CLASSES =
@@ -88,9 +95,16 @@ export function ResearchWorkspace({
   communication: initialCommunication,
   attachments: initialAttachments,
   recipientQueue,
+  firstContact,
+  suppressions,
 }: ResearchWorkspaceProps) {
   const { research, isPolling, errorMessage, transientError, isStale, retry } =
     useResearchPolling(initialResearch);
+  // The execution state is followed here, above the tab content, so the
+  // Communication panel and the Settings lock always agree on the current state.
+  const firstContactPolling = useFirstContactPolling(research.id, firstContact);
+  const [queueRefreshToken, setQueueRefreshToken] = useState(0);
+  const previousQueueSignal = useRef<string | null>(null);
   // The assignment lives above the tab content so switching sections does not
   // remount it from a stale server value; a page reload reads PostgreSQL again.
   const [communication, setCommunication] = useState(initialCommunication);
@@ -122,6 +136,48 @@ export function ResearchWorkspace({
   // not need an extra click to reveal its profiles.
   const section: ResearchSection =
     selectedSection ?? (result.state === 'profiles' ? 'companies' : 'overview');
+
+  const execution =
+    firstContactPolling.data.state === 'ready'
+      ? firstContactPolling.data.firstContact.execution
+      : null;
+  const compositionLocked =
+    execution !== null && isFirstContactActive(execution.status);
+  const compositionLock = compositionLocked
+    ? {
+        locked: true,
+        reason:
+          'The email account, initial email and attachments are locked while a first-contact execution is scheduled or active. Pause or cancel it in the Communication tab to edit them.',
+      }
+    : { locked: false, reason: null };
+
+  const counts =
+    firstContactPolling.data.state === 'ready'
+      ? firstContactPolling.data.firstContact.counts
+      : null;
+  const processed =
+    counts === null
+      ? null
+      : counts.SENT + counts.SKIPPED + counts.FAILED + counts.UNCERTAIN;
+  // Any execution change (start, pause, resume, cancel, progress) can change the
+  // recipient statuses; refetch the visible queue page when the signal moves.
+  const queueSignal =
+    execution === null || processed === null
+      ? null
+      : `${execution.id}:${execution.status}:${processed}`;
+
+  useEffect(() => {
+    if (queueSignal === null) return;
+
+    if (
+      previousQueueSignal.current !== null &&
+      queueSignal !== previousQueueSignal.current
+    ) {
+      setQueueRefreshToken((token) => token + 1);
+    }
+
+    previousQueueSignal.current = queueSignal;
+  }, [queueSignal]);
 
   useEffect(() => {
     if (errorMessage === null) {
@@ -343,10 +399,24 @@ export function ResearchWorkspace({
         )}
 
         {section === 'communication' && (
-          <ResearchCommunication
-            researchId={research.id}
-            initial={recipientQueue}
-          />
+          <>
+            <FirstContactPanel
+              researchId={research.id}
+              data={firstContactPolling.data}
+              isPolling={firstContactPolling.isPolling}
+              errorMessage={firstContactPolling.errorMessage}
+              onRefresh={firstContactPolling.refresh}
+              onApply={firstContactPolling.apply}
+              onOpenSettings={() => selectSection('settings')}
+            />
+            <ResearchCommunication
+              researchId={research.id}
+              initial={recipientQueue}
+              suppressions={suppressions}
+              refreshToken={queueRefreshToken}
+              onSuppressionChanged={firstContactPolling.refresh}
+            />
+          </>
         )}
 
         {section === 'settings' && (
@@ -354,6 +424,7 @@ export function ResearchWorkspace({
             researchId={research.id}
             communication={communication}
             attachments={attachments}
+            compositionLock={compositionLock}
             onEmailAccountChange={handleEmailAccountChange}
             onInitialEmailChange={handleInitialEmailChange}
             onAttachmentsChange={handleAttachmentsChange}

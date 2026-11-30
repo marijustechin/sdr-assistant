@@ -31,7 +31,15 @@ export type OutreachMessageInput = {
   readonly subject: string;
   readonly body: string;
   readonly signature: OutreachSignature;
+  /** Policy-supplied sender identification, transparency and opt-out text. */
+  readonly footer?: string;
   readonly attachments: readonly OutreachAttachment[];
+  /**
+   * Pre-generated RFC 5322 Message-ID, including angle brackets when the caller
+   * already persisted the canonical form. First contact generates it before the
+   * SMTP exchange so a crash can be reconciled and never silently retried.
+   */
+  readonly messageId?: string;
 };
 
 /**
@@ -46,6 +54,7 @@ export type ComposedOutreachEmail = {
   readonly text: string;
   readonly html: string;
   readonly attachments: readonly OutreachAttachment[];
+  readonly messageId?: string;
 };
 
 /**
@@ -57,7 +66,8 @@ export type ComposedOutreachEmail = {
 export type TestEmailFailureCode =
   | EmailVerificationFailureCode
   | 'SMTP_REJECTED'
-  | 'SMTP_ACCEPTANCE_UNCERTAIN';
+  | 'SMTP_ACCEPTANCE_UNCERTAIN'
+  | 'DEMO_RECIPIENT_NOT_ALLOWED';
 
 /** Safe, user-facing failure text; raw provider responses are never included. */
 export function testEmailFailureMessage(
@@ -89,5 +99,7 @@ export function testEmailFailureMessage(
         : `The mail server rejected the test message (SMTP ${smtpResponseCode}).`;
     case 'SMTP_ACCEPTANCE_UNCERTAIN':
       return 'The mail server did not confirm acceptance. The message may or may not have been delivered; check the mailbox before sending another test.';
+    case 'DEMO_RECIPIENT_NOT_ALLOWED':
+      return 'The demonstration recipient is not on the owner-controlled delivery allowlist.';
   }
 }

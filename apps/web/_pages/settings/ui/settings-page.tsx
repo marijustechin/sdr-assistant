@@ -1,6 +1,11 @@
 import Link from 'next/link';
 
-export function SettingsPage() {
+import { fetchFirstContactSuppressions } from '@/entities/research';
+import { SuppressionSettings } from '@/features/manage-suppressions';
+
+export async function SettingsPage() {
+  const suppressions = await fetchFirstContactSuppressions();
+
   return (
     <main>
       <div className="page-header">
@@ -47,6 +52,18 @@ export function SettingsPage() {
           IMAP are configured per account and credentials are stored encrypted.
         </p>
       </section>
+
+      {suppressions.ok ? (
+        <SuppressionSettings initial={suppressions.data} />
+      ) : (
+        <section className="card">
+          <h2>Communication suppression</h2>
+          <p className="form-error" role="alert">
+            Could not load the suppression list.
+          </p>
+          <p className="hint">{suppressions.message}</p>
+        </section>
+      )}
 
       <p className="muted page-footer">
         <Link href="/">← Home</Link>

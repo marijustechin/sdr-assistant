@@ -239,6 +239,9 @@ export class NodemailerSmtpMailSender implements SmtpMailSender {
           subject: message.subject,
           text: message.text,
           html: message.html,
+          ...(message.messageId === undefined
+            ? {}
+            : { messageId: message.messageId }),
           attachments: message.attachments.map((attachment) => ({
             filename: attachment.filename,
             content: Buffer.from(attachment.content),

@@ -6,6 +6,22 @@ import {
 } from '@nestjs/common';
 
 import type { Prisma } from '../../generated/prisma/client.js';
+import { assertCompositionUnlocked } from '../first-contact/first-contact.guard.js';
+import {
+  loadFirstContactDemoConfig,
+} from '../first-contact/first-contact.demo.js';
+import {
+  selectEffectiveEmail,
+  type EffectiveEmailSource,
+} from '../first-contact/first-contact.email.js';
+import {
+  parseRecipientProfiles,
+  profileAssociation,
+} from '../first-contact/first-contact.profile.js';
+import type {
+  RecipientSkipReason,
+  RecipientStatus,
+} from '../first-contact/first-contact.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   selectRecipients,
@@ -40,9 +56,14 @@ export type RecipientQueueItem = {
   readonly companyName: string | null;
   readonly domain: string;
   readonly primaryEmail: string;
+  readonly effectiveEmail: string | null;
+  readonly effectiveEmailSource: EffectiveEmailSource | null;
   readonly alternativeEmails: string[];
   readonly selectionReason: RecipientSelectionReason;
-  readonly status: 'PREPARED';
+  readonly status: RecipientStatus;
+  /** Only set for `SKIPPED`; never a free-form provider message. */
+  readonly skipReason: RecipientSkipReason | null;
+  readonly lastAttemptAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 };
@@ -55,13 +76,17 @@ export type RecipientQueueTotals = {
 
 export type RecipientQueueView = {
   /**
-   * The current published Stage 05 run, or `null` when none exists. Only rows
-   * prepared from this run are ever returned, so a superseded publication never
-   * appears as the current queue.
+   * The publication the persisted queue was prepared from. Once a first-contact
+   * execution exists the queue is frozen to that run, even if a newer Stage 05
+   * publication appears.
    */
   readonly publication: RecipientQueuePublication | null;
-  /** True when the queue was prepared from the current published run. */
+  /** True when the persisted queue belongs to its recorded source run. */
   readonly prepared: boolean;
+  /** True when a first-contact execution froze the queue. */
+  readonly frozen: boolean;
+  /** A newer published Stage 05 run that was deliberately not applied. */
+  readonly newerPublication: RecipientQueuePublication | null;
   readonly totals: RecipientQueueTotals;
   readonly items: RecipientQueueItem[];
   readonly page: number;
@@ -146,6 +171,7 @@ export class ResearchCommunicationService {
     emailAccountId: string | null,
   ): Promise<ResearchEmailAccountAssignment> {
     await this.requireResearch(jobId);
+    await assertCompositionUnlocked(this.prisma, jobId);
 
     if (emailAccountId !== null) {
       const account = await this.prisma.emailAccount.findUnique({
@@ -187,6 +213,7 @@ export class ResearchCommunicationService {
     body: string,
   ): Promise<ResearchInitialEmail> {
     await this.requireResearch(jobId);
+    await assertCompositionUnlocked(this.prisma, jobId);
 
     const trimmedSubject = subject.trim();
     const trimmedBody = body.trim();
@@ -236,17 +263,23 @@ export class ResearchCommunicationService {
   async prepareRecipientQueue(jobId: string): Promise<RecipientQueueView> {
     await this.requireResearch(jobId);
 
-    const publication = await this.findPublishedRun(jobId);
-    if (publication === null) {
-      return {
-        publication: null,
-        prepared: false,
-        totals: EMPTY_TOTALS,
-        items: [],
+    if (await this.isQueueFrozen(jobId)) {
+      return this.readFrozenQueue(jobId, {
+        q: '',
         page: 1,
         pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
-        totalItems: 0,
-      };
+      });
+    }
+
+    const publication = await this.findPublishedRun(jobId);
+    if (publication === null) {
+      return this.emptyQueue({
+        publication: null,
+        frozen: false,
+        newerPublication: null,
+        page: 1,
+        pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
+      });
     }
 
     const settings =
@@ -259,11 +292,42 @@ export class ResearchCommunicationService {
       await this.reconcileRecipientQueue(jobId, publication.runId);
     }
 
-    return this.readRecipientQueue(jobId, publication, {
-      q: '',
-      page: 1,
-      pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
-    });
+    // Reconciling can legitimately be skipped when delivery history exists or a
+    // concurrent execution just froze the queue. Read the queue that actually
+    // persists instead of pretending the newest publication was applied.
+    const persisted =
+      await this.prisma.researchCommunicationSettings.findUnique({
+        where: { researchId: jobId },
+        select: { recipientQueueSourceRunId: true },
+      });
+    const persistedRunId = persisted?.recipientQueueSourceRunId ?? null;
+
+    if (persistedRunId !== null && persistedRunId !== publication.runId) {
+      return this.readQueueForSourceRun(
+        jobId,
+        persistedRunId,
+        {
+          q: '',
+          page: 1,
+          pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
+        },
+        {
+          frozen: await this.isQueueFrozen(jobId),
+          newerPublication: publication,
+        },
+      );
+    }
+
+    return this.readRecipientQueue(
+      jobId,
+      publication,
+      {
+        q: '',
+        page: 1,
+        pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
+      },
+      { frozen: false, newerPublication: null },
+    );
   }
 
   /** Reads the persisted queue. This method never writes or prepares. */
@@ -272,8 +336,107 @@ export class ResearchCommunicationService {
     query: RecipientQueueQuery,
   ): Promise<RecipientQueueView> {
     await this.requireResearch(jobId);
+
+    if (await this.isQueueFrozen(jobId)) {
+      return this.readFrozenQueue(jobId, query);
+    }
+
     const publication = await this.findPublishedRun(jobId);
-    return this.readRecipientQueue(jobId, publication, query);
+
+    return this.readRecipientQueue(jobId, publication, query, {
+      frozen: false,
+      newerPublication: null,
+    });
+  }
+
+  /**
+   * Once any first-contact execution exists, the queue belongs to the run it was
+   * prepared from. A newer Stage 05 publication is reported but never applied,
+   * because replacing recipients would destroy delivery history.
+   */
+  private async isQueueFrozen(researchId: string): Promise<boolean> {
+    const execution =
+      await this.prisma.researchFirstContactExecution.findUnique({
+        where: { researchId },
+        select: { id: true },
+      });
+
+    return execution !== null;
+  }
+
+  private async readFrozenQueue(
+    jobId: string,
+    query: RecipientQueueQuery,
+  ): Promise<RecipientQueueView> {
+    const settings =
+      await this.prisma.researchCommunicationSettings.findUnique({
+        where: { researchId: jobId },
+        select: { recipientQueueSourceRunId: true },
+      });
+    const sourceRunId = settings?.recipientQueueSourceRunId ?? null;
+
+    if (sourceRunId === null) {
+      return this.emptyQueue({
+        publication: null,
+        frozen: true,
+        newerPublication: null,
+        page: query.page,
+        pageSize: query.pageSize,
+      });
+    }
+
+    const latest = await this.findPublishedRun(jobId);
+    const newerPublication =
+      latest !== null && latest.runId !== sourceRunId ? latest : null;
+
+    return this.readQueueForSourceRun(jobId, sourceRunId, query, {
+      frozen: true,
+      newerPublication,
+    });
+  }
+
+  private async readQueueForSourceRun(
+    jobId: string,
+    sourceRunId: string,
+    query: RecipientQueueQuery,
+    view: {
+      readonly frozen: boolean;
+      readonly newerPublication: RecipientQueuePublication | null;
+    },
+  ): Promise<RecipientQueueView> {
+    const sourceRun = await this.prisma.leadQualificationRun.findUnique({
+      where: { id: sourceRunId },
+      select: { id: true, publishedAt: true },
+    });
+    const publication =
+      sourceRun === null || sourceRun.publishedAt === null
+        ? null
+        : {
+            runId: sourceRun.id,
+            publishedAt: sourceRun.publishedAt.toISOString(),
+          };
+
+    return this.readRecipientQueue(jobId, publication, query, view);
+  }
+
+  private emptyQueue(input: {
+    readonly publication: RecipientQueuePublication | null;
+    readonly frozen: boolean;
+    readonly newerPublication: RecipientQueuePublication | null;
+    readonly page: number;
+    readonly pageSize: number;
+  }): RecipientQueueView {
+    return {
+      publication: input.publication,
+      prepared: false,
+      frozen: input.frozen,
+      newerPublication: input.newerPublication,
+      totals: EMPTY_TOTALS,
+      items: [],
+      page: input.page,
+      pageSize: input.pageSize,
+      totalItems: 0,
+    };
   }
 
   private async findPublishedRun(
@@ -303,6 +466,15 @@ export class ResearchCommunicationService {
     jobId: string,
     runId: string,
   ): Promise<void> {
+    // Defence in depth: never delete a recipient that already carries an
+    // eligibility or delivery history. An execution freezes the queue before
+    // this can happen, but a race must not destroy data either.
+    const nonPrepared = await this.prisma.researchRecipient.count({
+      where: { researchId: jobId, status: { not: 'PREPARED' } },
+    });
+
+    if (nonPrepared > 0) return;
+
     const rows = await this.prisma.leadQualificationResult.findMany({
       where: { runId, decision: 'ACCEPTED' },
       orderBy: { sourceCompanyIndex: 'asc' },
@@ -355,17 +527,19 @@ export class ResearchCommunicationService {
     jobId: string,
     publication: RecipientQueuePublication | null,
     query: RecipientQueueQuery,
+    view: {
+      readonly frozen: boolean;
+      readonly newerPublication: RecipientQueuePublication | null;
+    },
   ): Promise<RecipientQueueView> {
     if (publication === null) {
-      return {
+      return this.emptyQueue({
         publication: null,
-        prepared: false,
-        totals: EMPTY_TOTALS,
-        items: [],
+        frozen: view.frozen,
+        newerPublication: view.newerPublication,
         page: query.page,
         pageSize: query.pageSize,
-        totalItems: 0,
-      };
+      });
     }
 
     const baseWhere: Prisma.ResearchRecipientWhereInput = {
@@ -419,17 +593,31 @@ export class ResearchCommunicationService {
         take: query.pageSize,
         select: {
           id: true,
+          sourceCompanyIndex: true,
           companyName: true,
           domain: true,
           primaryEmail: true,
           alternativeEmails: true,
           selectionReason: true,
           status: true,
+          skipReason: true,
+          lastAttemptAt: true,
           createdAt: true,
           updatedAt: true,
         },
       }),
     ]);
+
+    const research =
+      rows.length === 0
+        ? null
+        : await this.prisma.research.findUnique({
+            where: { id: jobId },
+            select: { result: true },
+          });
+    const profiles = parseRecipientProfiles(research?.result ?? null);
+    const demo = loadFirstContactDemoConfig();
+    const demoResearch = demo?.researchId === jobId ? demo : null;
 
     const alternativeContacts = alternativeRows.reduce(
       (total, row) => total + row.alternativeEmails.length,
@@ -440,22 +628,53 @@ export class ResearchCommunicationService {
       publication,
       prepared:
         settings?.recipientQueueSourceRunId === publication.runId,
+      frozen: view.frozen,
+      newerPublication: view.newerPublication,
       totals: {
         retainedCompanies,
         preparedRecipients,
         alternativeContacts,
       },
-      items: rows.map((row) => ({
-        id: row.id,
-        companyName: row.companyName,
-        domain: row.domain,
-        primaryEmail: row.primaryEmail,
-        alternativeEmails: row.alternativeEmails,
-        selectionReason: row.selectionReason,
-        status: row.status,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-      })),
+      items: rows.map((row) => {
+        const profile = profiles[row.sourceCompanyIndex] ?? null;
+        const association = profileAssociation({
+          profileDomain: profile?.domain ?? null,
+          recipientDomain: row.domain,
+          qualificationDomain: row.domain,
+        });
+        const effective =
+          demoResearch !== null &&
+          demoResearch.recipientSet.has(
+            row.primaryEmail.trim().toLowerCase(),
+          )
+            ? {
+                email: row.primaryEmail,
+                source: 'PREPARED' as const,
+              }
+            : association === 'MATCHED'
+              ? selectEffectiveEmail({
+                  domain: row.domain,
+                  queuePrimaryEmail: row.primaryEmail,
+                  profile,
+                })
+              : null;
+
+        return {
+          id: row.id,
+          companyName: row.companyName,
+          domain: row.domain,
+          primaryEmail: row.primaryEmail,
+          effectiveEmail: effective?.email ?? null,
+          effectiveEmailSource: effective?.source ?? null,
+          alternativeEmails: row.alternativeEmails,
+          selectionReason: row.selectionReason,
+          status: row.status,
+          skipReason: row.skipReason,
+          lastAttemptAt: row.lastAttemptAt?.toISOString() ?? null,
+          createdAt: row.createdAt.toISOString(),
+          updatedAt: row.updatedAt.toISOString(),
+        };
+      }),
       page: query.page,
       pageSize: query.pageSize,
       totalItems,

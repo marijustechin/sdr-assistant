@@ -45,6 +45,8 @@ type RecipientRow = {
   alternativeEmails: string[];
   selectionReason: string;
   status: string;
+  skipReason: string | null;
+  lastAttemptAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -130,6 +132,10 @@ type StoreOptions = {
     readonly researchId: string;
     readonly recipientQueueSourceRunId?: string | null;
   }[];
+  readonly executions?: readonly {
+    readonly researchId: string;
+    readonly status: string;
+  }[];
 };
 
 const PUBLISHED_AT = new Date('2026-11-27T10:00:00.000Z');
@@ -142,6 +148,12 @@ function createStore(options: StoreOptions = {}) {
   );
   const recipients = new Map<string, RecipientRow>();
   const settings = new Map<string, SettingsRow>();
+  const executions = new Map(
+    (options.executions ?? []).map((execution) => [
+      execution.researchId,
+      execution,
+    ]),
+  );
   let clock = 0;
   let recipientSequence = 0;
   const calls = {
@@ -172,6 +184,7 @@ function createStore(options: StoreOptions = {}) {
   function filterRecipients(where: {
     researchId?: string;
     sourceRunId?: string;
+    status?: string | { not?: string };
     OR?: ReadonlyArray<Record<string, { contains?: string }>>;
     NOT?: { alternativeEmails?: { isEmpty?: boolean } };
   }): RecipientRow[] {
@@ -190,6 +203,16 @@ function createStore(options: StoreOptions = {}) {
         return false;
       }
       if (where.sourceRunId !== undefined && row.sourceRunId !== where.sourceRunId) {
+        return false;
+      }
+      if (typeof where.status === 'string' && row.status !== where.status) {
+        return false;
+      }
+      if (
+        typeof where.status === 'object' &&
+        where.status?.not !== undefined &&
+        row.status === where.status.not
+      ) {
         return false;
       }
       if (
@@ -247,6 +270,22 @@ function createStore(options: StoreOptions = {}) {
           );
 
         return published[0] ?? null;
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const run = runs.get(where.id);
+
+        return run === undefined
+          ? null
+          : { id: run.id, publishedAt: run.publishedAt };
+      },
+    },
+    researchFirstContactExecution: {
+      findUnique: async ({ where }: { where: { researchId: string } }) => {
+        const execution = executions.get(where.researchId);
+
+        return execution === undefined
+          ? null
+          : { id: `execution-${where.researchId}`, status: execution.status };
       },
     },
     leadQualificationResult: {
@@ -357,6 +396,8 @@ function createStore(options: StoreOptions = {}) {
             alternativeEmails: [...item.alternativeEmails],
             selectionReason: item.selectionReason,
             status: item.status,
+            skipReason: null,
+            lastAttemptAt: null,
             createdAt: timestamp,
             updatedAt: timestamp,
           });
@@ -395,6 +436,7 @@ function createStore(options: StoreOptions = {}) {
     results,
     recipients,
     settings,
+    executions,
     calls,
   };
 }
@@ -422,8 +464,18 @@ describe('mailbox classification', () => {
     expect(classifyMailbox('sales@alpha.test')).toBe('SALES_DEPARTMENT');
     expect(classifyMailbox('sales.lt@alpha.test')).toBe('SALES_DEPARTMENT');
     expect(classifyMailbox('pardavimai@alpha.test')).toBe('SALES_DEPARTMENT');
+    expect(classifyMailbox('eprekyba@alpha.test')).toBe('SALES_DEPARTMENT');
+    expect(classifyMailbox('prekyba@alpha.test')).toBe('SALES_DEPARTMENT');
     expect(classifyMailbox('commercial@alpha.test')).toBe('SALES_DEPARTMENT');
     expect(classifyMailbox('export@alpha.test')).toBe('SALES_DEPARTMENT');
+  });
+
+  it('classifies an encoded role mailbox after normalizing it', () => {
+    expect(
+      classifyMailbox(
+        '%69%6e%66%6f@%70%72%65%73%74%65%6a%61.%6c%74',
+      ),
+    ).toBe('GENERAL_MAILBOX');
   });
 
   it('classifies general company mailboxes second', () => {
@@ -472,7 +524,13 @@ describe('published email extraction', () => {
     expect(normalizePublishedEmail(' Info@Example.TEST ')).toBe(
       'info@example.test',
     );
+    expect(
+      normalizePublishedEmail(
+        '%69%6e%66%6f@%70%72%65%73%74%65%6a%61.%6c%74',
+      ),
+    ).toBe('info@presteja.lt');
     expect(normalizePublishedEmail('not-an-email')).toBeNull();
+    expect(normalizePublishedEmail('%E0%A4%A@example.test')).toBeNull();
     expect(normalizeCompanyDomain(' HTTPS://WWW.Example.Test/contact ')).toBe(
       'www.example.test',
     );
@@ -740,6 +798,91 @@ describe('recipient queue preparation', () => {
     );
   });
 
+  it('freezes the prepared queue once a first-contact execution exists', async () => {
+    const store = serviceFor(baseOptions());
+
+    const first = await store.service.prepareRecipientQueue('research-1');
+    expect(first.frozen).toBe(false);
+
+    store.executions.set('research-1', {
+      researchId: 'research-1',
+      status: 'PAUSED',
+    });
+    store.runs.set('run-2', {
+      id: 'run-2',
+      researchId: 'research-1',
+      publishedAt: new Date('2026-11-27T11:00:00.000Z'),
+    });
+    store.results.set(
+      'result-10',
+      accepted({
+        index: 10,
+        runId: 'run-2',
+        domain: 'alpha.test',
+        companyName: 'Alpha renewed',
+        emails: [{ value: 'sales@alpha.test' }],
+      }),
+    );
+
+    const deletesBefore = store.calls.deleteMany;
+    const createsBefore = store.calls.createMany;
+    const frozen = await store.service.prepareRecipientQueue('research-1');
+
+    expect(frozen.frozen).toBe(true);
+    expect(frozen.publication?.runId).toBe('run-1');
+    expect(frozen.newerPublication?.runId).toBe('run-2');
+    expect(frozen.items.map((item) => item.primaryEmail)).toEqual([
+      'sales@alpha.test',
+      'hello@beta.test',
+    ]);
+    expect([...store.recipients.values()].map((row) => row.sourceRunId)).toEqual([
+      'run-1',
+      'run-1',
+    ]);
+    expect(store.calls.deleteMany).toBe(deletesBefore);
+    expect(store.calls.createMany).toBe(createsBefore);
+  });
+
+  it('never deletes a recipient that already has delivery history', async () => {
+    const store = serviceFor(baseOptions());
+
+    await store.service.prepareRecipientQueue('research-1');
+
+    const historyRecipient = [...store.recipients.values()][0]!;
+    historyRecipient.status = 'SENT';
+
+    const deletesBefore = store.calls.deleteMany;
+    const createsBefore = store.calls.createMany;
+
+    store.runs.set('run-2', {
+      id: 'run-2',
+      researchId: 'research-1',
+      publishedAt: new Date('2026-11-27T11:00:00.000Z'),
+    });
+    store.results.set(
+      'result-10',
+      accepted({
+        index: 10,
+        runId: 'run-2',
+        domain: 'alpha.test',
+        companyName: 'Alpha renewed',
+        emails: [{ value: 'sales@alpha.test' }],
+      }),
+    );
+
+    const queue = await store.service.prepareRecipientQueue('research-1');
+
+    expect(store.calls.deleteMany).toBe(deletesBefore);
+    expect(store.calls.createMany).toBe(createsBefore);
+    expect(store.recipients.size).toBe(2);
+    expect(
+      [...store.recipients.values()].map((row) => row.status).sort(),
+    ).toEqual(['PREPARED', 'SENT']);
+    expect(queue.publication?.runId).toBe('run-1');
+    expect(queue.newerPublication?.runId).toBe('run-2');
+    expect(queue.items).toHaveLength(2);
+  });
+
   it('does not write or delete anything without a published result', async () => {
     const { service, recipients, calls } = serviceFor({
       researches: ['research-1', 'research-2'],
@@ -757,6 +900,8 @@ describe('recipient queue preparation', () => {
     expect(queue).toEqual({
       publication: null,
       prepared: false,
+      frozen: false,
+      newerPublication: null,
       totals: {
         retainedCompanies: 0,
         preparedRecipients: 0,

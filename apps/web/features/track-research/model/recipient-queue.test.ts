@@ -5,8 +5,8 @@ import type {
   RecipientQueueItem,
 } from '@/entities/research/client';
 
+import { RECIPIENT_STATUS_LABELS } from './first-contact';
 import {
-  RECIPIENT_QUEUE_STATUS_LABELS,
   RECIPIENT_SELECTION_REASON_LABELS,
   recipientDisplayName,
   recipientQueueRange,
@@ -18,9 +18,13 @@ function item(overrides: Partial<RecipientQueueItem> = {}): RecipientQueueItem {
     companyName: 'Alpha Sauna OÜ',
     domain: 'alpha-sauna.test',
     primaryEmail: 'sales@alpha-sauna.test',
+    effectiveEmail: 'sales@alpha-sauna.test',
+    effectiveEmailSource: 'PREPARED',
     alternativeEmails: ['info@alpha-sauna.test'],
     selectionReason: 'SALES_DEPARTMENT',
     status: 'PREPARED',
+    skipReason: null,
+    lastAttemptAt: null,
     createdAt: '2026-11-27T10:00:00.000Z',
     updatedAt: '2026-11-27T10:00:00.000Z',
     ...overrides,
@@ -34,6 +38,8 @@ function queue(overrides: Partial<RecipientQueue> = {}): RecipientQueue {
       publishedAt: '2026-11-27T10:00:00.000Z',
     },
     prepared: true,
+    frozen: false,
+    newerPublication: null,
     totals: {
       retainedCompanies: 3,
       preparedRecipients: 2,
@@ -48,13 +54,21 @@ function queue(overrides: Partial<RecipientQueue> = {}): RecipientQueue {
 }
 
 describe('recipient queue model', () => {
-  it('labels every selection reason and queue status', () => {
+  it('labels every selection reason and recipient status', () => {
     expect(RECIPIENT_SELECTION_REASON_LABELS).toEqual({
       SALES_DEPARTMENT: 'Sales / commercial mailbox',
       GENERAL_MAILBOX: 'General company mailbox',
       INDIVIDUAL_CONTACT: 'Individual company contact',
     });
-    expect(RECIPIENT_QUEUE_STATUS_LABELS).toEqual({ PREPARED: 'Prepared' });
+    expect(RECIPIENT_STATUS_LABELS).toEqual({
+      PREPARED: 'Prepared',
+      ELIGIBLE: 'Eligible',
+      SENDING: 'Sending',
+      SENT: 'SMTP accepted',
+      SKIPPED: 'Skipped',
+      FAILED: 'Not delivered',
+      UNCERTAIN: 'Delivery unknown',
+    });
   });
 
   it('falls back to the domain when no company name is known', () => {

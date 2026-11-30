@@ -45,6 +45,8 @@ export type PreparedRecipient = {
 export const SALES_LOCAL_PART_STEMS: readonly string[] = [
   'sales',
   'pardavim',
+  'eprekyb',
+  'prekyb',
   'commerc',
   'export',
   'eksport',
@@ -93,10 +95,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Lowercases and validates one published email value. */
+/** Lowercases, decodes and validates one published email value. */
 export function normalizePublishedEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const normalized = value.trim().toLowerCase();
+
+  let decoded = value.trim();
+
+  // Queue rows produced from percent-encoded page text can contain an encoded
+  // local part and/or domain. Decode once before validation; malformed escapes
+  // are rejected rather than guessed.
+  if (decoded.includes('%')) {
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      return null;
+    }
+  }
+
+  const normalized = decoded.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized) ? normalized : null;
 }
 
@@ -136,7 +152,11 @@ function matchesStems(
 export function classifyMailbox(
   email: string,
 ): RecipientSelectionReason {
-  const localPart = email.slice(0, Math.max(0, email.lastIndexOf('@')));
+  const normalized = normalizePublishedEmail(email) ?? email.trim().toLowerCase();
+  const localPart = normalized.slice(
+    0,
+    Math.max(0, normalized.lastIndexOf('@')),
+  );
   const tokens = localPartTokens(localPart);
 
   if (matchesStems(tokens, SALES_LOCAL_PART_STEMS)) {

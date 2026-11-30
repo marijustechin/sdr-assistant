@@ -185,6 +185,23 @@ describe('outreach message builder', () => {
     expect(message.text).toContain('Best regards,\nSynthetic Trading');
     expect(message.text).not.toContain('\n   \n');
   });
+  it('appends the policy footer to both parts and escapes HTML in it', () => {
+    const footer = [
+      'Synthetic Trading UAB, Synthetic address, company code 123456789.',
+      'Privacy: https://example.test/privacy',
+      'Reply “atsisakau” to opt out. <script>alert(1)</script>',
+    ].join('\n');
+    const message = buildOutreachEmail(input({ footer }));
+
+    expect(message.text.endsWith(footer)).toBe(true);
+    expect(message.html).toContain('Synthetic Trading UAB');
+    expect(message.html).toContain('https://example.test/privacy');
+    expect(message.html).toContain('&lt;script&gt;');
+    expect(message.html).not.toContain('<script>');
+    expect(message.html.indexOf('Monday to Friday')).toBeLessThan(
+      message.html.indexOf('Synthetic Trading UAB'),
+    );
+  });
 });
 
 describe('outreach signature lines', () => {

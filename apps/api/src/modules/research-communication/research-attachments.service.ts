@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 
 import type { Prisma } from '../../generated/prisma/client.js';
+import { assertCompositionUnlocked } from '../first-contact/first-contact.guard.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   formatAttachmentSize,
@@ -158,6 +159,7 @@ export class ResearchAttachmentsService {
     upload: ResearchAttachmentUpload,
   ): Promise<ResearchAttachmentMetadata> {
     await this.requireResearch(researchId);
+    await assertCompositionUnlocked(this.prisma, researchId);
 
     const limits = readAttachmentLimits();
     const filename = normaliseFilename(upload.filename);
@@ -226,6 +228,7 @@ export class ResearchAttachmentsService {
   /** Removes one attachment; an id from another research is not found. */
   async remove(researchId: string, attachmentId: string): Promise<void> {
     await this.requireResearch(researchId);
+    await assertCompositionUnlocked(this.prisma, researchId);
 
     const existing = await this.prisma.researchAttachment.findFirst({
       where: { id: attachmentId, researchId },

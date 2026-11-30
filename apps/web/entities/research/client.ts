@@ -9,6 +9,44 @@ export { fetchResearchStatus, resumeResearch } from './api/research.client';
 export { fetchResearchRecipientQueue } from './api/recipient-queue.client';
 export type { RecipientQueueRequest } from './api/recipient-queue.client';
 export {
+  fetchFirstContactState,
+  fetchFirstContactSuppressions,
+} from './api/first-contact.client';
+export {
+  coverageSnapshotSchema,
+  firstContactCountsSchema,
+  firstContactExecutionSchema,
+  firstContactReadinessSchema,
+  firstContactStartModeSchema,
+  firstContactStateSchema,
+  firstContactStatusSchema,
+  firstContactSuppressionListSchema,
+  firstContactSuppressionSchema,
+  mailboxAccountCoverageSchema,
+  mailboxCoverageSchema,
+  recipientSkipReasonSchema,
+  recipientStatusSchema,
+  removeSuppressionResultSchema,
+  suppressionReasonSchema,
+  suppressionScopeSchema,
+} from './model/first-contact';
+export type {
+  CoverageSnapshot,
+  FirstContactCounts,
+  FirstContactExecution,
+  FirstContactReadiness,
+  FirstContactStartMode,
+  FirstContactState,
+  FirstContactStateData,
+  FirstContactStatus,
+  FirstContactSuppression,
+  MailboxAccountCoverage,
+  MailboxCoverage,
+  StartFirstContactRequest,
+  SuppressionReason,
+  SuppressionScope,
+} from './model/first-contact';
+export {
   attachmentLimitsSchema,
   removeResearchAttachmentResultSchema,
   researchAttachmentListSchema,
@@ -34,6 +72,7 @@ export type {
   ResearchInitialEmail,
 } from './model/communication';
 export {
+  effectiveEmailSourceSchema,
   recipientQueueItemSchema,
   recipientQueuePublicationSchema,
   recipientQueueSchema,
@@ -42,12 +81,14 @@ export {
   recipientSelectionReasonSchema,
 } from './model/recipient-queue';
 export type {
+  EffectiveEmailSource,
   RecipientQueue,
   RecipientQueueItem,
   RecipientQueuePublication,
   RecipientQueueStatus,
   RecipientQueueTotals,
   RecipientSelectionReason,
+  RecipientSkipReason,
 } from './model/recipient-queue';
 export {
   PROFILING_SUMMARY_KEYS,

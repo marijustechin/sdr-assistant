@@ -214,6 +214,22 @@ export type MailboxAccountOutcome = {
   readonly sentFolderFound: boolean;
 };
 
+/**
+ * Read-only coverage projection for a consumer that must decide whether the
+ * synchronized history is complete enough to act on (SDR-012 first contact).
+ * Counts, flags and safe codes only: no subject, participant or body.
+ */
+export type MailboxAccountCoverage = {
+  readonly emailAccountId: string;
+  readonly emailAddress: string;
+  readonly enabled: boolean;
+  readonly status: MailboxSyncStatus | 'NOT_SYNCED';
+  readonly sentFolderFound: boolean;
+  readonly sentInitialSyncCompleted: boolean;
+  readonly lastSuccessAt: Date | null;
+  readonly failureCode: string | null;
+};
+
 export type MailboxSyncOptions = {
   /** Accepted product decision: 24 months for Inbox bodies. */
   readonly inboxBodyLookbackMonths: number;

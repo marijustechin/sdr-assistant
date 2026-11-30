@@ -1206,6 +1206,46 @@
     font-weight: 650;
   }
 
+  /* ------------------------------------------------ first contact */
+
+  .first-contact-facts,
+  .first-contact-counts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0.85rem 0 0;
+  }
+
+  .first-contact-facts > div,
+  .first-contact-counts > div {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--subtle);
+  }
+
+  .first-contact-facts dt,
+  .first-contact-counts dt {
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+
+  .first-contact-facts dd,
+  .first-contact-counts dd {
+    margin: 0.1rem 0 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 640px) {
+    .first-contact-facts,
+    .first-contact-counts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   /* ------------------------------------------------ email composition */
 
   .preview-heading {
@@ -1851,4 +1891,69 @@
   .stage05-detail-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ------------------------------------------ bounded first-contact layout */
+
+.first-contact-form {
+  gap: 0.8rem;
+}
+
+.first-contact-mode {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 0.4rem;
+}
+
+.first-contact-mode > legend {
+  margin: 0 0 0.15rem;
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.first-contact-option,
+.first-contact-ack {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.first-contact-ack {
+  align-items: flex-start;
+}
+
+.first-contact-option input[type='radio'],
+.first-contact-ack input[type='checkbox'] {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+}
+
+.first-contact-ack input[type='checkbox'] {
+  margin-top: 0.2rem;
+}
+
+.first-contact-interval {
+  max-width: 7rem;
+}
+
+.first-contact-schedule {
+  max-width: 16rem;
+}
+
+.recipient-queue-list {
+  gap: 0.25rem;
+}
+
+.contact-row.recipient-queue-row {
+  gap: 0.25rem;
+  padding: 0.5rem 0;
+}
+
+.recipient-queue-row .actions {
+  margin-top: 0;
 }
