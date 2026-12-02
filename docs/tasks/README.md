@@ -59,7 +59,7 @@ Rules:
 | SDR-012.6 | Recipient Evidence and Normalization Corrections | DONE / HUMAN_APPROVED | [SDR-012.6-recipient-evidence-and-normalization-corrections.md](SDR-012.6-recipient-evidence-and-normalization-corrections.md) |
 | SDR-012.7 | First-Contact Dry-Run Acceptance | DONE / HUMAN_APPROVED | [SDR-012.7-first-contact-dry-run-acceptance.md](SDR-012.7-first-contact-dry-run-acceptance.md) |
 | SDR-012.8 | Controlled First-Contact Demonstration | DONE / HUMAN_APPROVED | [SDR-012.8-controlled-first-contact-demonstration.md](SDR-012.8-controlled-first-contact-demonstration.md) |
-| SDR-012A | Commercial Sending Policy Activation | TODO | [SDR-012A-commercial-sending-policy-activation.md](SDR-012A-commercial-sending-policy-activation.md) |
+| SDR-012A | Commercial Sending Policy Activation | DONE / HUMAN_APPROVED | [SDR-012A-commercial-sending-policy-activation.md](SDR-012A-commercial-sending-policy-activation.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -966,3 +966,126 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   controlled commercial activation. Evidence:
   [SDR-012.8](SDR-012.8-controlled-first-contact-demonstration.md),
   [SDR-012A](SDR-012A-commercial-sending-policy-activation.md).
+
+- 2026-11-30 — **SDR-012A `READY_FOR_HUMAN_REVIEW`**: one shared `baltic-b2b-v1` policy now
+  serves Lithuania and Latvia, reusing the accepted v2 Stage 04 profile, ownership,
+  normalization and role-mailbox evidence. Lithuania keeps its v2 rules and footer. Latvia
+  adds SIA/AS/VAS/VSIA/PS/KS legal-entity evidence, explicit/corroborated country tiers
+  (11-digit code, `LV` VAT, `.lv`) and a localized Latvian opt-out footer; `IK` and foreign
+  forms are rejected. The controller/privacy block is shared, while each jurisdiction needs
+  its own approval and LIA record; absent/malformed configuration stays fail-closed and no
+  approval was fabricated. The demonstration gate now delegates non-demo research and
+  research-scoped versions/footers correctly. Read-only two-research dry run: Lithuania
+  **17 policy-eligible / 10 final potentially eligible**, 1 suppressed (`consolva.lt`),
+  6 semantic-pending, 2 effective-address corrections; Latvia **0 prepared recipients**
+  (41 Stage 04 profiles, no Stage 05 queue) and `QUEUE_NOT_PREPARED`. No execution, delivery
+  attempt, suppression or research row was written. Canonical proof: API build + 12
+  files/120 tests + dry run, exit 0. Commercial activation is not authorized and remains
+  blocked on owner policy/legal documentation, the Latvian queue, six semantic decisions and
+  scheduler/config application. A pre-existing stale scheduler assertion is documented and
+  is corrected in the final-preparation entry below. Evidence:
+  [SDR-012A](SDR-012A-commercial-sending-policy-activation.md).
+
+- 2026-11-30 — **SDR-012A final activation preparation**: the Latvian gap is a failed
+  `contact-discovery-v1` run (`cmx38kogd0004jsswaymmo333`, `FAILED`, 12/41 processed, 11
+  accepted/1 excluded, `publishedAt: null`, missing source index 5 `lv.sauna.lt`), not a
+  missing auto-launch or configuration. The error class is `PrismaClientKnownRequestError`;
+  only that class was persisted, so the exact Prisma code remains unconfirmed. The most
+  consistent hypothesis is the per-result Prisma transaction/run-row lock pattern under 8-way
+  concurrency; a data-specific persistence issue and pool timeout remain alternatives.
+  Auto-launch, the `stage05:contact-discovery-v1` start key and Stage 04 input were correct.
+  The generic resume endpoint is wired to the legacy lead-qualification engine and must not be
+  used for this run; the correct existing `ContactDiscoveryRuntime` can be invoked by a
+  one-off operator command after paid-discovery approval. The scheduler is now explicitly
+  opt-in via `FIRST_CONTACT_SCHEDULER_ENABLED` (no demo coupling, default false); the stale
+  scheduler assertion was corrected to immediate `COMPLETED` and is included in proof; a
+  ready-to-fill `FIRST_CONTACT_B2B_POLICY` template with one shared controller/privacy block
+  and separate LT/LV approvals/LIAs was added at
+  `apps/api/first-contact-b2b-policy.example.json`; the six Lithuanian semantic cases require
+  only the existing preflight/live-LLM path, with no extra implementation. Canonical proof:
+  API build + **14 files/145 tests** + read-only Stage 05/queue checks + two-research dry run,
+  exit 0. No sending, scheduling, live LLM request, paid discovery, policy approval or legal
+  record was created. Evidence:
+  [SDR-012A §16](SDR-012A-commercial-sending-policy-activation.md#16-final-activation-preparation-2026-11-30).
+
+- 2026-11-30 — **SDR-012A final operational correction**: the failed Latvian Stage 05 run was
+  resumed with `ContactDiscoveryRuntime` and completed **41/41** (38 accepted, 3 excluded,
+  0 technical failures), published at `2026-11-30T14:32:30.957Z`; the 12 prior results were
+  preserved and index 5 was filled. The queue is prepared from that run with **38 recipients**
+  and 61 alternative contacts. The shared policy is now **`baltic-b2b-v2`** and uses combined
+  evidence: legal form, registration/VAT/Stage-05 registration identifier, or a combined
+  business identity (name + street address + commercial activity + target country); country can
+  be established by explicit country, target registration, Stage 05 target address/telephone/
+  local-presence evidence, two supporting geographic signals, or legal form + target domain.
+  Missing individual fields no longer disqualify; foreign/non-legal entities, public/unowned
+  mailboxes, individual contacts, suppression, opt-out, duplicate and authoritative-history
+  checks remain. Read-only counts: **Lithuania 39 policy-eligible / 23 final** (was 17/10),
+  **Latvia 22 / 12** (was 0/0), with concrete exclusion-domain lists in the task record.
+  Autonomous semantic resolution is preserved (14 LT / 10 LV pending; no separate approval).
+  A controller-filled draft `apps/api/first-contact-b2b-policy.draft.json` uses the verified
+  UAB „Alfasis“ data; approvals and LIA remain explicitly pending, and the published privacy
+  notice is documented as insufficient for B2B outreach until updated. Canonical proof: API
+  build + **15 files/152 tests** + Stage 05 41/41 publication/38-recipient queue checks + draft
+  checks + two-market dry run, exit 0. No sending, scheduling, live LLM, fabricated approval or
+  commit. Evidence:
+  [SDR-012A §17](SDR-012A-commercial-sending-policy-activation.md#17-final-operational-correction-2026-11-30).
+
+- 2026-11-30 — **SDR-012A redundant qualification removal**: Stage 05 is now the authoritative
+  recipient source. The active gate is **`baltic-b2b-v3`** and only checks owner policy
+  configuration, jurisdiction enablement, coverage acknowledgement, prepared-address
+  normalization/validity and the localized footer; legal form, registration/VAT, explicit
+  country, ownership, public-provider status and mailbox category no longer block. The obsolete
+  `lt-b2b-v2` wrapper/test was removed. All **71 Lithuanian + 38 Latvian** prepared recipients
+  enter automatic evaluation (`prepared 71/38, policy-blocked 0`); dry-run final is **49 LT**
+  (1 suppression, 1 cached same-subject, 20 semantic-pending) and **22 LV** (16
+  semantic-pending). Public/named addresses are allowed and percent-encoded ones normalized
+  (`presteja.lt`, `vinitaplius.lt`); only malformed addresses are `ADDRESS_INVALID`. The
+  controller-filled draft still has pending approvals/LIA and the privacy-notice/legal gaps are
+  unchanged. Canonical proof: API build + **14 files/128 tests** + Stage 05 publication/38-seat
+  queue + two-market dry run, exit 0. No sending, scheduling, live LLM, fabricated approval or
+  commit. Evidence:
+  [SDR-012A §18](SDR-012A-commercial-sending-policy-activation.md#18-redundant-recipient-qualification-removed-2026-11-30).
+
+- 2026-11-30 — **SDR-012A universal commercial sending restored**: removed the mandatory
+  `FIRST_CONTACT_B2B_POLICY` prerequisite, jurisdiction approval/LIA runtime dependencies, the
+  old policy template/draft, `baltic-b2b.policy.ts` and the `lt-b2b-v2` wrapper/test. The active
+  **`universal-b2b-v1`** gate is always configured, uses the verified UAB „Alfasis“ controller
+  and localized LT/LV/generic footers, does not filter by jurisdiction/legal form/registration/
+  VAT/country/ownership/category, trusts the Stage 05 queue, and only rejects malformed
+  prepared addresses. `FIRST_CONTACT_SCHEDULER_ENABLED=true` was set in the local `.env` and the
+  API was rebuilt/restarted. Live readiness: LT 71 recipients / 0 blockers / no execution; LV
+  38 / 0 blockers / no execution; both `policyConfigured: true`. Focused in-memory tests verify
+  Start now and Scheduled start through the real gate and scheduler with no real email or
+  commercial execution. Canonical proof: API build + **15 files/129 tests** + live readiness +
+  published Stage 05/38-seat queue + dry run (LT 71/49, LV 38/22, 0 policy-blocked), exit 0. No
+  real email, scheduling or commit. Evidence:
+  [SDR-012A §19](SDR-012A-commercial-sending-policy-activation.md#19-universal-commercial-sending-restored-2026-11-30).
+
+- 2026-11-30 — **SDR-012A schedule input format**: replaced the browser-locale
+  `datetime-local` control with an explicit `YYYY-MM-DD HH:mm` text field (placeholder
+  `2026-12-01 07:00`), accepting both space and `T` separators while preserving
+  Europe/Vilnius-to-UTC parsing. `npm run verify:web` passed: typecheck, lint, 32 files/276
+  tests and formatting, exit 0. No API, scheduler, sending or execution change. Evidence:
+  [SDR-012A §20](SDR-012A-commercial-sending-policy-activation.md#20-schedule-input-datetime-format-2026-11-30).
+
+- 2026-12-01 — **SDR-012A outgoing messages saved to Sent**: first-contact SMTP now sends one
+  precompiled raw MIME message and, after acceptance, appends the same bytes to the assigned
+  mailbox's actual `\Sent` folder (`INBOX.Sent`). The append first searches by Message-ID,
+  skips an existing copy, and never changes a successful SENT outcome when discovery, search or
+  APPEND fails. Local communication history is unique on
+  `(account, mid:<Message-ID>)`; IMAP import uses `skipDuplicates`. Historical restoration
+  assessment: 48 LT + 21 LV campaign sends have Message-ID/text metadata, but original raw
+  MIME/HTML and all attachment bytes are unavailable, so no faithful backfill was attempted.
+  Verification: API build + **21 files/189 tests** + live health + completed campaigns (48/21
+  SENT) + no active campaigns + `INBOX.Sent` initial sync, exit 0. API restarted; no email,
+  test email, or historical backfill. Evidence:
+  [SDR-012A §21](SDR-012A-commercial-sending-policy-activation.md#21-save-outgoing-messages-to-the-sent-folder-2026-12-01).
+
+- 2026-12-02 — **SDR-012A `DONE / HUMAN_APPROVED`**: the owner accepted the universal
+  commercial sending implementation and the Sent-folder APPEND as the final scope. The accepted
+  application changes are committed and pushed; no Stage 01–05, research, eligibility or
+  sending behavior changed during deployment preparation. The Ubuntu deployment handover is at
+  [docs/deployment/handover-2026-12-02.md](../deployment/handover-2026-12-02.md). Production
+  sending remains disabled for initial deployment verification
+  (`FIRST_CONTACT_SCHEDULER_ENABLED=false`). Evidence:
+  [SDR-012A §22](SDR-012A-commercial-sending-policy-activation.md#22-human-acceptance-and-final-closure-2026-12-02).
