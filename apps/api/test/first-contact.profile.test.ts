@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseRecipientProfile,
   parseRecipientProfiles,
+  parseStage05Evidence,
   profileAssociation,
 } from '../src/modules/first-contact/first-contact.profile.js';
 
@@ -42,6 +43,13 @@ describe('Stage 04 profile evidence', () => {
           sourceUrl: 'https://alpha-sauna.lt/kontaktai',
         },
       ],
+      commercial: {
+        status: null,
+        offerCount: 0,
+        sourceCount: 0,
+        contactFormUrl: null,
+        phoneCount: 0,
+      },
     });
   });
 
@@ -56,8 +64,53 @@ describe('Stage 04 profile evidence', () => {
     expect(parseRecipientProfiles({ companies: 'not-an-array' })).toEqual([]);
   });
 
-  it('validates the Stage 04 / Stage 05 / recipient association', () => {
-    expect(
+  it('extracts only persisted Stage 05 registration, address and geography evidence', () => {
+    const parsed = parseStage05Evidence({
+      companyName: 'Alpha SIA',
+      checks: {
+        geography: {
+          addressCountry: 'Latvia',
+          phoneCountries: ['lv', 'EE'],
+          localPresence: true,
+          foreignPresence: false,
+          conflict: false,
+        },
+        website: { status: 'NOT_EVALUATED' },
+        activity: { status: 'NOT_EVALUATED' },
+      },
+      metadata: {
+        contactDiscovery: {
+          registrationIdentifiers: [
+            { value: '40003000000', kind: 'registration' },
+            { value: '' },
+          ],
+          addresses: [{ value: 'Rīgas iela 1' }, { value: '' }],
+          phones: [{ countries: ['LV'] }, { countries: ['EE'] }],
+          targetAddressEvidence: true,
+          targetTelephoneEvidence: false,
+          foreignTelephoneEvidence: true,
+        },
+      },
+    });
+
+    expect(parsed).toEqual({
+      companyName: 'Alpha SIA',
+      registrationIdentifiers: ['40003000000'],
+      addresses: ['Rīgas iela 1'],
+      phoneCountries: ['LV', 'EE'],
+      targetAddressEvidence: true,
+      targetTelephoneEvidence: false,
+      foreignTelephoneEvidence: true,
+      localPresence: true,
+      foreignPresence: false,
+      conflict: false,
+      addressCountry: 'Latvia',
+      websiteStatus: 'NOT_EVALUATED',
+      activityStatus: 'NOT_EVALUATED',
+    });
+  });
+
+  it('validates the Stage 04 / Stage 05 / recipient association', () => {    expect(
       profileAssociation({
         profileDomain: 'WWW.Alpha-Sauna.LT',
         recipientDomain: 'alpha-sauna.lt',

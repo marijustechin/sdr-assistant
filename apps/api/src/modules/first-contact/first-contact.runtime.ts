@@ -87,6 +87,12 @@ export const POLICY_BLOCKED_OUTCOME: EligibilityOutcome = {
   skipReason: 'POLICY_BLOCKED',
 };
 
+export const ADDRESS_INVALID_OUTCOME: EligibilityOutcome = {
+  status: 'SKIPPED',
+  decision: 'INVALID',
+  skipReason: 'ADDRESS_INVALID',
+};
+
 export const FIRST_CONTACT_COVERAGE_LIMITATIONS = [
   'Only synchronized mailbox messages are indexed; other mailboxes, unsynchronized periods and SMTP-only sends may be absent.',
   'No identified previous contact is not proof that a company has never been contacted; the known Consolva example remains a false negative.',
@@ -137,6 +143,7 @@ export function recipientPolicyEvidence(
     qualificationDecision: recipient.qualificationDecision,
     profileAssociation: recipient.profileAssociation,
     profile: recipient.profile,
+    stage05: recipient.stage05 ?? null,
   };
 }
 

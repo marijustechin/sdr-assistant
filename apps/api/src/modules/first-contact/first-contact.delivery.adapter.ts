@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import {
   CONNECTION_VERIFICATION_TIMEOUTS,
@@ -14,6 +14,7 @@ import {
   type MailDestinationResolver,
   type ResolvedMailDestination,
 } from '../email-accounts/mail-destination.js';
+import { canonicalizeMessageId } from '../mailbox-sync/mailbox-message.identity.js';
 import { SMTP_MAIL_SENDER } from '../outreach-email/outreach-email.tokens.js';
 import {
   testEmailFailureMessage,
@@ -22,6 +23,8 @@ import {
 import type { SmtpMailSender } from '../outreach-email/smtp-mail-sender.js';
 
 import type { FirstContactDeliveryPort } from './first-contact.ports.js';
+import type { FirstContactSentCopyPort } from './first-contact.ports.js';
+import { FIRST_CONTACT_SENT_COPY } from './first-contact.options.js';
 import { isDemoRecipientAllowedForDelivery } from './first-contact.demo.js';
 import type {
   DeliveryResult,
@@ -46,11 +49,16 @@ function failed(code: TestEmailFailureCode): DeliveryResult {
  */
 @Injectable()
 export class FirstContactDeliveryAdapter implements FirstContactDeliveryPort {
+  private readonly logger = new Logger(FirstContactDeliveryAdapter.name);
+
   constructor(
     @Inject(MAIL_DESTINATION_RESOLVER)
     private readonly destinationResolver: MailDestinationResolver,
     @Inject(SMTP_MAIL_SENDER)
     private readonly mailSender: SmtpMailSender,
+    @Optional()
+    @Inject(FIRST_CONTACT_SENT_COPY)
+    private readonly sentCopy: FirstContactSentCopyPort | null = null,
   ) {}
 
   async send(input: {
@@ -110,6 +118,29 @@ export class FirstContactDeliveryAdapter implements FirstContactDeliveryPort {
     });
 
     if (outcome.status === 'SENT') {
+      const canonical = canonicalizeMessageId(input.message.messageId);
+
+      if (canonical !== null && this.sentCopy !== null) {
+        try {
+          const saved = await this.sentCopy.append({
+            emailAccountId: account.id,
+            rfcMessageId: canonical,
+            rawMessage: outcome.rawMessage,
+            sentAt: outcome.sentAt,
+          });
+
+          if (saved.status === 'FAILED') {
+            this.logger.warn(
+              `Saving a first-contact message to the Sent folder failed (${saved.failureCode}); the successful SMTP outcome is preserved.`,
+            );
+          }
+        } catch {
+          this.logger.warn(
+            'Saving a first-contact message to the Sent folder failed; the successful SMTP outcome is preserved.',
+          );
+        }
+      }
+
       return { outcome: 'SENT', failureCode: null, failureMessage: null };
     }
 

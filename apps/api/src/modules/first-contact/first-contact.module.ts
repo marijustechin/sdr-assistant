@@ -24,20 +24,19 @@ import {
   FIRST_CONTACT_OPTIONS,
   FIRST_CONTACT_POLICY,
   FIRST_CONTACT_SEMANTIC,
+  FIRST_CONTACT_SENT_COPY,
   FIRST_CONTACT_STORE,
   defaultFirstContactOptions,
+  isFirstContactSchedulerEnabled,
 } from './first-contact.options.js';
-import { UnconfiguredFirstContactPolicyGate } from './first-contact.policy.adapter.js';
 import {
   FirstContactDemoPolicyGate,
   loadFirstContactDemoConfig,
 } from './first-contact.demo.js';
-import {
-  LithuaniaB2BPolicyGate,
-  loadLithuaniaB2BPolicyConfig,
-} from './lithuania-b2b.policy.js';
+import { UniversalSendingPolicyGate } from './universal-sending.policy.js';
 import { PrismaFirstContactStore } from './prisma-first-contact.store.js';
 import { FirstContactScheduler } from './first-contact.scheduler.js';
+import { ImapFirstContactSentCopy } from './first-contact.sent-copy.js';
 import { FirstContactSemanticAdapter } from './first-contact.semantic.adapter.js';
 import { FirstContactService } from './first-contact.service.js';
 import { FirstContactSuppressionController } from './first-contact.suppression.controller.js';
@@ -45,10 +44,10 @@ import { FirstContactSuppressionController } from './first-contact.suppression.c
 /**
  * Backend core and API of autonomous first contact.
  *
- * The scheduler provider exists but is inert: `schedulerEnabled` defaults to
- * false, so application startup cannot process an execution. The default policy
- * gate denies launch and send, so the API cannot initiate real commercial
- * communication either.
+ * The scheduler provider exists but is opt-in: `schedulerEnabled` defaults to
+ * false and is enabled only by `FIRST_CONTACT_SCHEDULER_ENABLED=true`. The
+ * default policy gate denies launch and send, so the API cannot initiate real
+ * commercial communication either.
  */
 @Module({
   imports: [
@@ -83,17 +82,17 @@ import { FirstContactSuppressionController } from './first-contact.suppression.c
       useClass: FirstContactDeliveryAdapter,
     },
     {
+      provide: FIRST_CONTACT_SENT_COPY,
+      useClass: ImapFirstContactSentCopy,
+    },
+    {
       provide: MAIL_DESTINATION_RESOLVER,
       useFactory: () => new SystemMailDestinationResolver(),
     },
     {
       provide: FIRST_CONTACT_POLICY,
       useFactory: () => {
-        const config = loadLithuaniaB2BPolicyConfig();
-        const production =
-          config === null
-            ? new UnconfiguredFirstContactPolicyGate()
-            : new LithuaniaB2BPolicyGate(config);
+        const production = new UniversalSendingPolicyGate();
         const demo = loadFirstContactDemoConfig();
 
         return demo === null
@@ -113,7 +112,7 @@ import { FirstContactSuppressionController } from './first-contact.suppression.c
       provide: FIRST_CONTACT_OPTIONS,
       useFactory: () => ({
         ...defaultFirstContactOptions(),
-        schedulerEnabled: loadFirstContactDemoConfig() !== null,
+        schedulerEnabled: isFirstContactSchedulerEnabled(),
       }),
     },
   ],

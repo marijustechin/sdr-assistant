@@ -45,6 +45,37 @@ export type RecipientProfileEmail = {
   readonly sourceUrl: string | null;
 };
 
+/** Commercial and website signals already retained in the Stage 04 profile. */
+export type RecipientProfileCommercialEvidence = {
+  readonly status: string | null;
+  readonly offerCount: number;
+  readonly sourceCount: number;
+  readonly contactFormUrl: string | null;
+  readonly phoneCount: number;
+};
+
+/**
+ * The Stage 05 contact-discovery evidence that was persisted alongside the
+ * published result. It is read-only evidence: registration identifiers,
+ * addresses and telephone-country observations that were extracted from
+ * published pages. It is not registry verification.
+ */
+export type RecipientStage05Evidence = {
+  readonly companyName: string | null;
+  readonly registrationIdentifiers: readonly string[];
+  readonly addresses: readonly string[];
+  readonly phoneCountries: readonly string[];
+  readonly targetAddressEvidence: boolean;
+  readonly targetTelephoneEvidence: boolean;
+  readonly foreignTelephoneEvidence: boolean;
+  readonly localPresence: boolean;
+  readonly foreignPresence: boolean;
+  readonly conflict: boolean;
+  readonly addressCountry: string | null;
+  readonly websiteStatus: string | null;
+  readonly activityStatus: string | null;
+};
+
 /**
  * The Stage 04 company profile retained in `researches.result`. It is read-only
  * evidence; nothing is copied back into the frozen research pipeline.
@@ -58,6 +89,8 @@ export type RecipientProfileEvidence = {
   readonly city: string | null;
   readonly country: string | null;
   readonly emails: readonly RecipientProfileEmail[];
+  /** Optional because legacy fixtures may predate this evidence. */
+  readonly commercial?: RecipientProfileCommercialEvidence;
 };
 
 export type ProfileAssociation = 'MATCHED' | 'MISSING' | 'MISMATCH';
@@ -79,6 +112,8 @@ export type RecipientPolicyEvidence = {
   readonly qualificationDecision: QualificationDecision | null;
   readonly profileAssociation: ProfileAssociation;
   readonly profile: RecipientProfileEvidence | null;
+  /** Optional because legacy fixtures and non-published runs may not have it. */
+  readonly stage05?: RecipientStage05Evidence | null;
 };
 
 export type RecipientSkipReason =
@@ -202,6 +237,8 @@ export type RecipientRecord = {
   readonly qualificationDecision: QualificationDecision | null;
   readonly profileAssociation: ProfileAssociation;
   readonly profile: RecipientProfileEvidence | null;
+  /** Optional because legacy fixtures may predate this evidence. */
+  readonly stage05?: RecipientStage05Evidence | null;
   readonly status: RecipientStatus;
   readonly decision: FirstContactDecision | null;
   readonly skipReason: RecipientSkipReason | null;

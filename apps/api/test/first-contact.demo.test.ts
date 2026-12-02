@@ -10,6 +10,7 @@ import {
 } from '../src/modules/first-contact/first-contact.demo.js';
 import { UnconfiguredFirstContactPolicyGate } from '../src/modules/first-contact/first-contact.policy.adapter.js';
 import { FirstContactDeliveryAdapter } from '../src/modules/first-contact/first-contact.delivery.adapter.js';
+import type { FirstContactPolicyGate } from '../src/modules/first-contact/first-contact.ports.js';
 import type { RecipientPolicyEvidence } from '../src/modules/first-contact/first-contact.types.js';
 import {
   createHarness,
@@ -76,6 +77,47 @@ describe('first-contact demonstration policy', () => {
     expect(loadFirstContactDemoConfig()).toBeNull();
   });
 
+  it('does not mask an independently configured commercial policy', () => {
+    configureDemo();
+
+    const production: FirstContactPolicyGate = {
+      isConfigured: () => true,
+      version: () => 'universal-b2b-v1',
+      messageFooter: () => 'Commercial footer',
+      messageFooterFor: () => 'Commercial footer',
+      assertLaunchAllowed: () => ({ allowed: true }),
+      assertSendAllowed: () => ({ allowed: true }),
+    };
+    const gate = new FirstContactDemoPolicyGate(
+      loadFirstContactDemoConfig()!,
+      production,
+    );
+
+    expect(gate.isConfiguredFor(DEMO_ID)).toBe(true);
+    expect(gate.isConfiguredFor('commercial-research')).toBe(true);
+    expect(gate.versionFor(DEMO_ID)).toBe('demo-v1');
+    expect(gate.versionFor('commercial-research')).toBe('universal-b2b-v1');
+    expect(
+      gate.assertLaunchAllowed({
+        researchId: 'commercial-research',
+        targetCountry: 'Latvia',
+        coverageAcknowledged: true,
+      }),
+    ).toEqual({ allowed: true });
+    expect(
+      gate.messageFooterFor({
+        researchId: 'commercial-research',
+        targetCountry: 'Latvia',
+      }),
+    ).toBe('Commercial footer');
+    expect(
+      gate.messageFooterFor({
+        researchId: DEMO_ID,
+        targetCountry: 'Lithuania',
+      }),
+    ).toContain('DEMONSTRATION / TEST EMAIL');
+  });
+
   it('is scoped to the demo research and never broadens the production gate', () => {
     configureDemo();
     const gate = new FirstContactDemoPolicyGate(
@@ -87,6 +129,18 @@ describe('first-contact demonstration policy', () => {
     expect(gate.isConfiguredFor('another-research')).toBe(false);
     expect(gate.version()).toBe('demo-v1');
     expect(gate.messageFooter()).toContain('DEMONSTRATION / TEST EMAIL');
+    expect(
+      gate.messageFooterFor({
+        researchId: DEMO_ID,
+        targetCountry: 'Lithuania',
+      }),
+    ).toContain('DEMONSTRATION / TEST EMAIL');
+    expect(
+      gate.messageFooterFor({
+        researchId: 'another-research',
+        targetCountry: 'Latvia',
+      }),
+    ).toBeNull();
 
     expect(
       gate.assertLaunchAllowed({

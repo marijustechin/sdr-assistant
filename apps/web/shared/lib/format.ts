@@ -101,11 +101,11 @@ function vilniusOffsetMs(instant: Date): number {
   return wallClockAsUtc - instant.getTime();
 }
 
-const DATE_TIME_LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+const DATE_TIME_LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$/;
 
 /**
- * Interprets a `datetime-local` wall clock as Europe/Vilnius time and returns
- * the corresponding UTC instant.
+ * Interprets an explicit `YYYY-MM-DD HH:mm` (or `YYYY-MM-DDTHH:mm`) wall clock
+ * as Europe/Vilnius time and returns the corresponding UTC instant.
  *
  * The UI renders every date in Vilnius time regardless of the browser zone, so
  * the schedule input must be interpreted in the same zone. The two-pass offset

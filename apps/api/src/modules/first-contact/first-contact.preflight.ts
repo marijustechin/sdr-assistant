@@ -9,6 +9,7 @@ import { isDemoRecipientApproved } from './first-contact.demo.js';
 import { FIRST_CONTACT_FAILURE } from './first-contact.options.js';
 import { isPolicyConfiguredFor } from './first-contact.policy.adapter.js';
 import {
+  ADDRESS_INVALID_OUTCOME,
   applyEligibilityDecision,
   addressDomain,
   buildCoverageSnapshot,
@@ -266,7 +267,10 @@ export async function runFirstContactPreflight(
             return fail(FIRST_CONTACT_FAILURE.POLICY_NOT_CONFIGURED);
           }
 
-          outcome = POLICY_BLOCKED_OUTCOME;
+          outcome =
+            sendPolicy.code === 'ADDRESS_INVALID'
+              ? ADDRESS_INVALID_OUTCOME
+              : POLICY_BLOCKED_OUTCOME;
         } else if (sendPolicy.recipientEmail !== undefined) {
           const selectedSuppression = await deps.store.findSuppression({
             addresses: [sendPolicy.recipientEmail],

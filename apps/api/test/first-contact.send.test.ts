@@ -475,6 +475,27 @@ describe('first-contact send', () => {
     expect(unconfigured.delivery.sent).toHaveLength(0);
   });
 
+  it('skips an invalid prepared address without sending', async () => {
+    const harness = createHarness();
+    seedLaunchable(harness);
+    await runPreflight(harness);
+    harness.policy.send = {
+      allowed: false,
+      code: 'ADDRESS_INVALID',
+      message: 'The prepared address is invalid.',
+    };
+
+    await harness.service.tick();
+
+    expect(harness.delivery.sent).toHaveLength(0);
+    expect(recipientByDomain(harness, 'alpha.test')?.skipReason).toBe(
+      'ADDRESS_INVALID',
+    );
+    expect(recipientByDomain(harness, 'beta.test')?.skipReason).toBe(
+      'ADDRESS_INVALID',
+    );
+  });
+
   it('appends the policy footer to the transmitted and stored message', async () => {
     const harness = createHarness();
     seedLaunchable(harness);
@@ -493,6 +514,30 @@ describe('first-contact send', () => {
     expect(message.html).toContain('Synthetic Trading UAB');
     expect(storedText).toContain('Synthetic Trading UAB');
     expect(storedText).toContain('atsisakau');
+  });
+
+  it('prefers the jurisdiction-localized policy footer for the research country', async () => {
+    const harness = createHarness();
+    seedLaunchable(harness);
+    harness.policy.footer = 'Fallback footer.';
+    harness.policy.footerFor =
+      'Synthetic SIA, Rīga. Reply “nesūtiet man vairāk” to opt out.';
+    await runPreflight(harness);
+
+    await harness.service.tick();
+
+    const message = harness.delivery.sent[0]!.message;
+    const stored = harness.store.outboundMessages()[0]!;
+    const storedText = new TextDecoder().decode(stored.bodyCiphertext);
+
+    expect(harness.policy.footerInputs.at(-1)).toEqual({
+      researchId: 'research-1',
+      targetCountry: 'Lithuania',
+    });
+    expect(message.text).toContain('nesūtiet man vairāk');
+    expect(message.text).not.toContain('Fallback footer.');
+    expect(message.html).toContain('nesūtiet man vairāk');
+    expect(storedText).toContain('nesūtiet man vairāk');
   });
 
   it('persists an opt-out arriving during a running execution and sends nothing more to that recipient', async () => {

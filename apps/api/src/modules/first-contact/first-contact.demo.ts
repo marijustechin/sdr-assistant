@@ -116,15 +116,42 @@ export class FirstContactDemoPolicyGate implements FirstContactPolicyGate {
   }
 
   isConfiguredFor(researchId: string): boolean {
-    return researchId === this.config.researchId;
+    if (researchId === this.config.researchId) return true;
+
+    // The demonstration wrapper is present in the environment; unrelated
+    // research must still see the production commercial policy's own state.
+    return (
+      this.production.isConfiguredFor?.(researchId) ??
+      this.production.isConfigured()
+    );
   }
 
   version(): string {
     return 'demo-v1';
   }
 
+  versionFor(researchId: string): string {
+    if (researchId === this.config.researchId) return 'demo-v1';
+
+    return this.production.versionFor?.(researchId) ?? this.production.version();
+  }
+
   messageFooter(): string | null {
     return DEMO_FOOTER;
+  }
+
+  messageFooterFor(input: {
+    readonly researchId: string;
+    readonly targetCountry: string;
+  }): string | null {
+    if (input.researchId === this.config.researchId) {
+      return DEMO_FOOTER;
+    }
+
+    return (
+      this.production.messageFooterFor?.(input) ??
+      this.production.messageFooter()
+    );
   }
 
   assertLaunchAllowed(input: {

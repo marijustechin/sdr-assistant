@@ -99,7 +99,7 @@ describe('first-contact model', () => {
 
   it('validates a future Europe/Vilnius schedule and converts it to UTC', () => {
     const result = validateScheduleInput(
-      '2026-11-29T09:30',
+      '2026-11-29 09:30',
       new Date('2026-11-29T07:00:00.000Z'),
     );
 
@@ -112,7 +112,21 @@ describe('first-contact model', () => {
     expect(
       validateScheduleInput(
         '2026-11-29T09:30',
+        new Date('2026-11-29T07:00:00.000Z'),
+      ),
+    ).toMatchObject({ ok: true });
+
+    expect(
+      validateScheduleInput(
+        '2026-11-29 09:30',
         new Date('2026-11-29T08:00:00.000Z'),
+      ),
+    ).toMatchObject({ ok: false });
+
+    expect(
+      validateScheduleInput(
+        '2026-11-29 9:30',
+        new Date('2026-11-29T07:00:00.000Z'),
       ),
     ).toMatchObject({ ok: false });
 
@@ -162,7 +176,7 @@ describe('first-contact model', () => {
       parseStartFormInput({
         mode: 'SCHEDULED',
         intervalMinutes: '5',
-        scheduledAt: '2026-11-29T12:30',
+        scheduledAt: '2026-11-29 12:30',
         acknowledgeCoverage: true,
         now,
       }),

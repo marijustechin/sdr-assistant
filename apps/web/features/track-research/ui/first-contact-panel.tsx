@@ -600,8 +600,14 @@ function StartFirstContactForm({
           <input
             id="first-contact-scheduled-at"
             name="scheduledAt"
-            type="datetime-local"
+            type="text"
             className="first-contact-schedule"
+            placeholder="2026-12-01 07:00"
+            pattern="[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}"
+            maxLength={16}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
             value={scheduledAt}
             disabled={disabled || pending}
             onChange={(event) => {
@@ -610,7 +616,8 @@ function StartFirstContactForm({
             }}
           />
           <p className="hint">
-            Stored as a UTC instant and displayed in Europe/Vilnius time.
+            Use YYYY-MM-DD HH:mm (for example 2026-12-01 07:00), interpreted as
+            Europe/Vilnius time and stored as a UTC instant.
           </p>
           {fieldErrors['scheduledAt'] !== undefined && (
             <p className="field-error">{fieldErrors['scheduledAt']}</p>

@@ -1,5 +1,3 @@
-import { Buffer } from 'node:buffer';
-
 import nodemailer, {
   type SMTPTransportOptions,
   type SendMailOptions,
@@ -10,6 +8,7 @@ import {
   classifyConnectionFailure,
   withConnectionTimeout,
 } from '../email-accounts/email-connection-errors.js';
+import { compileOutreachMime } from './outreach-mime.js';
 import {
   testEmailFailureMessage,
   type ComposedOutreachEmail,
@@ -49,7 +48,15 @@ export type SmtpSendFailure = {
   readonly smtpResponseCode?: number;
 };
 
-export type SmtpSendOutcome = { readonly status: 'SENT' } | SmtpSendFailure;
+export type SmtpSendOutcome =
+  | {
+      readonly status: 'SENT';
+      /** Exact MIME bytes accepted by SMTP; appended to Sent after success. */
+      readonly rawMessage: Uint8Array;
+      /** Date header and SMTP acceptance time used for the Sent copy. */
+      readonly sentAt: Date;
+    }
+  | SmtpSendFailure;
 
 export interface SmtpMailSender {
   send(
@@ -164,10 +171,14 @@ function addressOf(entry: unknown): string | null {
  * envelope; a non-empty `rejected` list without any acceptance is a rejection.
  * Anything else leaves delivery unconfirmed.
  */
+export type SmtpSendAcceptance =
+  | { readonly status: 'SENT' }
+  | SmtpSendFailure;
+
 export function evaluateSendInfo(
   info: SentMessageInfo,
   recipient: string,
-): SmtpSendOutcome {
+): SmtpSendAcceptance {
   const record = asRecord(info);
   const accepted = Array.isArray(record?.['accepted']) ? record.accepted : [];
   const rejected = Array.isArray(record?.['rejected']) ? record.rejected : [];
@@ -203,8 +214,11 @@ export class NodemailerSmtpMailSender implements SmtpMailSender {
     target: SmtpSendTarget,
   ): Promise<SmtpSendOutcome> {
     let transporter: SmtpSendTransportLike | null = null;
+    const sentAt = new Date();
+    let rawMessage: Buffer;
 
     try {
+      rawMessage = await compileOutreachMime(message, sentAt);
       transporter = this.createTransport({
         host: target.address,
         port: target.port,
@@ -231,27 +245,20 @@ export class NodemailerSmtpMailSender implements SmtpMailSender {
 
       const info = await withConnectionTimeout(
         transporter.sendMail({
-          from: {
-            name: message.from.name,
-            address: message.from.address,
+          envelope: {
+            from: message.from.address,
+            to: message.to,
           },
-          to: message.to,
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-          ...(message.messageId === undefined
-            ? {}
-            : { messageId: message.messageId }),
-          attachments: message.attachments.map((attachment) => ({
-            filename: attachment.filename,
-            content: Buffer.from(attachment.content),
-            contentType: attachment.contentType,
-          })),
+          raw: rawMessage,
         }),
         this.timeouts.overallMs,
       );
 
-      return evaluateSendInfo(info, message.to);
+      const outcome = evaluateSendInfo(info, message.to);
+
+      return outcome.status === 'SENT'
+        ? { status: 'SENT', rawMessage, sentAt }
+        : outcome;
     } catch (error) {
       return classifySendFailure(error);
     } finally {

@@ -171,7 +171,8 @@ export class FirstContactService {
       startMode: input.mode,
       scheduledAt,
       intervalMinutes: input.intervalMinutes,
-      policyVersion: this.policy.version(),
+      policyVersion:
+        this.policy.versionFor?.(input.researchId) ?? this.policy.version(),
       queueSourceRunId: context.settings?.queueSourceRunId ?? null,
       coverageAcknowledgedAt: now,
     };

@@ -215,8 +215,8 @@ export type ScheduleValidation =
   | { readonly ok: false; readonly message: string };
 
 /**
- * Validates a `datetime-local` value interpreted as Europe/Vilnius time and
- * returns the UTC instant that will be sent to the API.
+ * Validates an explicit `YYYY-MM-DD HH:mm` value interpreted as Europe/Vilnius
+ * time and returns the UTC instant that will be sent to the API.
  */
 export function validateScheduleInput(
   value: string,

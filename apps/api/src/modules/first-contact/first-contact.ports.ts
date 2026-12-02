@@ -73,6 +73,30 @@ export interface FirstContactDeliveryPort {
   }): Promise<DeliveryResult>;
 }
 
+export type SentCopyResult =
+  | { readonly status: 'SAVED' }
+  | { readonly status: 'DUPLICATE' }
+  | {
+      readonly status: 'FAILED';
+      readonly failureCode:
+        | 'SENT_FOLDER_NOT_FOUND'
+        | 'IMAP_SEARCH_FAILED'
+        | 'IMAP_APPEND_FAILED'
+        | 'INVALID_CONFIGURATION'
+        | 'CREDENTIAL_UNAVAILABLE'
+        | 'CONNECTION_FAILED';
+    };
+
+/** Saves the exact accepted MIME bytes into the assigned account's Sent folder. */
+export interface FirstContactSentCopyPort {
+  append(input: {
+    readonly emailAccountId: string;
+    readonly rfcMessageId: string;
+    readonly rawMessage: Uint8Array;
+    readonly sentAt: Date;
+  }): Promise<SentCopyResult>;
+}
+
 /**
  * Independent, fail-closed sending-policy gate. The production provider is
  * intentionally unconfigured until a jurisdiction-specific policy is approved;
@@ -87,8 +111,24 @@ export interface FirstContactPolicyGate {
   isConfiguredFor?(researchId: string): boolean;
   /** Version stored on a new execution; identifies the applicable policy. */
   version(): string;
+  /**
+   * Research-scoped version for a policy wrapper that serves more than one
+   * research. The service prefers it over `version`.
+   */
+  versionFor?(researchId: string): string;
   /** Localized sender/transparency/opt-out block appended to every message. */
   messageFooter(): string | null;
+  /**
+   * Research- and jurisdiction-aware footer. A shared policy serving several
+   * countries implements this so each recipient receives the correct localized
+   * opt-out instruction; the send path prefers it over `messageFooter`. Passing
+   * the research id also lets a research-scoped policy (for example the
+   * demonstration) delegate unrelated research to the production policy.
+   */
+  messageFooterFor?(input: {
+    readonly researchId: string;
+    readonly targetCountry: string;
+  }): string | null;
   assertLaunchAllowed(input: {
     readonly researchId: string;
     readonly targetCountry: string;

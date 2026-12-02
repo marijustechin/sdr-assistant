@@ -124,7 +124,7 @@ test('validates the scheduled start and stores a UTC instant', async ({
 
   const scheduledAt = page.getByLabel('Start date and time (Europe/Vilnius)');
 
-  await scheduledAt.fill('2020-01-01T10:00');
+  await scheduledAt.fill('2020-01-01 10:00');
   await acknowledge(page);
   await page.getByRole('button', { name: 'Schedule first contact' }).click();
 
@@ -132,7 +132,7 @@ test('validates the scheduled start and stores a UTC instant', async ({
     page.getByText('The scheduled start must be in the future.'),
   ).toBeVisible();
 
-  await scheduledAt.fill('2027-01-15T10:00');
+  await scheduledAt.fill('2027-01-15 10:00');
   await page.getByRole('button', { name: 'Schedule first contact' }).click();
 
   await expect(page.getByText('Scheduled', { exact: true })).toBeVisible();

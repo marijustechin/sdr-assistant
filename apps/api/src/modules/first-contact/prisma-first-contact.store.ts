@@ -28,6 +28,7 @@ import type {
 } from './first-contact.types.js';
 import {
   parseRecipientProfiles,
+  parseStage05Evidence,
   profileAssociation,
 } from './first-contact.profile.js';
 import type {
@@ -95,9 +96,12 @@ type RecipientRow = {
 type QualificationEvidenceRow = {
   readonly id: string;
   readonly domain: string;
+  readonly companyName: string | null;
   readonly legalName: string | null;
   readonly country: string | null;
   readonly decision: QualificationDecision;
+  readonly checks: unknown;
+  readonly metadata: unknown;
 };
 
 type AttemptRow = {
@@ -185,6 +189,14 @@ function toRecipient(
     qualificationDecision: qualification?.decision ?? null,
     profileAssociation: association,
     profile,
+    stage05:
+      qualification === null
+        ? null
+        : parseStage05Evidence({
+            companyName: qualification.companyName,
+            checks: qualification.checks,
+            metadata: qualification.metadata,
+          }),
     status: row.status,
     decision: row.decision,
     skipReason: row.skipReason,
@@ -694,9 +706,12 @@ export class PrismaFirstContactStore implements FirstContactStore {
       select: {
         id: true,
         domain: true,
+        companyName: true,
         legalName: true,
         country: true,
         decision: true,
+        checks: true,
+        metadata: true,
       },
     });
 

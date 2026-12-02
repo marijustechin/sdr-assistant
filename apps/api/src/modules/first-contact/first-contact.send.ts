@@ -422,7 +422,9 @@ export async function runFirstContactSend(
         deps,
         effectiveRecipient,
         'INVALID',
-        'POLICY_BLOCKED',
+        sendPolicy.code === 'ADDRESS_INVALID'
+          ? 'ADDRESS_INVALID'
+          : 'POLICY_BLOCKED',
       );
       continue;
     }
@@ -579,7 +581,11 @@ export async function runFirstContactSend(
         recipient: sendRecipient,
         attachments,
         messageId: canonical,
-        footer: deps.policy.messageFooter(),
+        footer:
+          deps.policy.messageFooterFor?.({
+            researchId: context.research.id,
+            targetCountry: context.research.country,
+          }) ?? deps.policy.messageFooter(),
       });
 
       let result: DeliveryResult;

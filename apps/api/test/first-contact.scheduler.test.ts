@@ -3,12 +3,42 @@ import { describe, expect, it } from 'vitest';
 import { OutreachMessageBuilder } from '../src/modules/outreach-email/outreach-message.builder.js';
 import { FirstContactService } from '../src/modules/first-contact/first-contact.service.js';
 import {
+  FIRST_CONTACT_SCHEDULER_ENV,
+  isFirstContactSchedulerEnabled,
+} from '../src/modules/first-contact/first-contact.options.js';
+import {
   createHarness,
   fiveMinutes,
   runPreflight,
   seedLaunchable,
   type Harness,
 } from './first-contact.test-helpers.js';
+
+describe('first-contact scheduler enablement', () => {
+  it('is disabled by default and requires an explicit true flag', () => {
+    expect(isFirstContactSchedulerEnabled({})).toBe(false);
+    expect(
+      isFirstContactSchedulerEnabled({
+        [FIRST_CONTACT_SCHEDULER_ENV]: 'false',
+      }),
+    ).toBe(false);
+    expect(
+      isFirstContactSchedulerEnabled({
+        [FIRST_CONTACT_SCHEDULER_ENV]: '1',
+      }),
+    ).toBe(false);
+    expect(
+      isFirstContactSchedulerEnabled({
+        [FIRST_CONTACT_SCHEDULER_ENV]: 'true',
+      }),
+    ).toBe(true);
+    expect(
+      isFirstContactSchedulerEnabled({
+        [FIRST_CONTACT_SCHEDULER_ENV]: ' TRUE ',
+      }),
+    ).toBe(true);
+  });
+});
 
 function restartService(harness: Harness): FirstContactService {
   return new FirstContactService(
@@ -26,7 +56,7 @@ function restartService(harness: Harness): FirstContactService {
 }
 
 describe('first-contact scheduler', () => {
-  it('paces one email per interval instead of draining the queue', async () => {
+  it('paces one email per interval and completes immediately after the final recipient', async () => {
     const harness = createHarness();
     seedLaunchable(harness);
     await runPreflight(harness);
@@ -51,10 +81,9 @@ describe('first-contact scheduler', () => {
 
     const state = await harness.service.getState('research-1');
     expect(state.counts.SENT).toBe(2);
-    expect(state.execution?.status).toBe('RUNNING');
-    expect(state.execution?.nextSendAt?.toISOString()).toBe(
-      new Date(Date.parse(harness.clock.date.toISOString()) + fiveMinutes()).toISOString(),
-    );
+    expect(state.execution?.status).toBe('COMPLETED');
+    expect(state.execution?.completedAt).not.toBeNull();
+    expect(state.execution?.nextSendAt).toBeNull();
   });
 
   it('resumes from persisted state without a burst after a restart', async () => {

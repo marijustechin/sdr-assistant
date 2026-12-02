@@ -4,7 +4,7 @@
  * The defaults are deliberately small and local: one 30 s tick, one SMTP
  * exchange per tick, a durable `nextSendAt` for pacing and leases long enough to
  * cover one exchange. Nothing here starts the scheduler; `schedulerEnabled` is
- * false until a later authorized activation stage.
+ * false unless `FIRST_CONTACT_SCHEDULER_ENABLED=true` is supplied explicitly.
  */
 
 export const FIRST_CONTACT_STORE = 'FIRST_CONTACT_STORE';
@@ -12,12 +12,27 @@ export const FIRST_CONTACT_MAILBOX = 'FIRST_CONTACT_MAILBOX';
 export const FIRST_CONTACT_HISTORY = 'FIRST_CONTACT_HISTORY';
 export const FIRST_CONTACT_SEMANTIC = 'FIRST_CONTACT_SEMANTIC';
 export const FIRST_CONTACT_DELIVERY = 'FIRST_CONTACT_DELIVERY';
+export const FIRST_CONTACT_SENT_COPY = 'FIRST_CONTACT_SENT_COPY';
 export const FIRST_CONTACT_POLICY = 'FIRST_CONTACT_POLICY';
 export const FIRST_CONTACT_MESSAGE_IDS = 'FIRST_CONTACT_MESSAGE_IDS';
 export const FIRST_CONTACT_BODY_CIPHER = 'FIRST_CONTACT_BODY_CIPHER';
 export const FIRST_CONTACT_OPTIONS = 'FIRST_CONTACT_OPTIONS';
 
 export const FIRST_CONTACT_POLICY_VERSION = 'first-contact-v1';
+
+export const FIRST_CONTACT_SCHEDULER_ENV =
+  'FIRST_CONTACT_SCHEDULER_ENABLED';
+
+/**
+ * The in-process scheduler is opt-in. It is never enabled merely because a
+ * demonstration or commercial policy configuration is present; the owner must
+ * set the explicit flag so a scheduled or Start-now execution can be processed.
+ */
+export function isFirstContactSchedulerEnabled(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return env[FIRST_CONTACT_SCHEDULER_ENV]?.trim().toLowerCase() === 'true';
+}
 
 export const FIRST_CONTACT_INTERVAL_DEFAULT_MINUTES = 5;
 export const FIRST_CONTACT_INTERVAL_MIN_MINUTES = 1;

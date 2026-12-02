@@ -1082,6 +1082,11 @@ export class FakePolicy implements FirstContactPolicyGate {
   launch: PolicyDecision = { allowed: true };
   send: PolicyDecision = { allowed: true };
   footer: string | null = null;
+  footerFor: string | null = null;
+  readonly footerInputs: Array<{
+    researchId: string;
+    targetCountry: string;
+  }> = [];
   readonly launchInputs: Array<{
     researchId: string;
     targetCountry: string;
@@ -1103,6 +1108,14 @@ export class FakePolicy implements FirstContactPolicyGate {
 
   messageFooter(): string | null {
     return this.footer;
+  }
+
+  messageFooterFor(input: {
+    researchId: string;
+    targetCountry: string;
+  }): string | null {
+    this.footerInputs.push(input);
+    return this.footerFor ?? this.footer;
   }
 
   assertLaunchAllowed(input: {

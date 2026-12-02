@@ -139,6 +139,25 @@ describe('first-contact preflight', () => {
     });
   });
 
+  it('skips an invalid prepared address with a concrete ADDRESS_INVALID reason', async () => {
+    const harness = createHarness();
+    seedLaunchable(harness);
+    harness.policy.send = {
+      allowed: false,
+      code: 'ADDRESS_INVALID',
+      message: 'The prepared address is invalid.',
+    };
+
+    await startNow(harness);
+    await harness.service.tick();
+
+    const recipients = harness.store.recipientsFor('research-1');
+    expect(recipients.every((row) => row.status === 'SKIPPED')).toBe(true);
+    expect(recipients.every((row) => row.skipReason === 'ADDRESS_INVALID')).toBe(
+      true,
+    );
+  });
+
   it('keeps suppression authoritative over the policy gate', async () => {
     const harness = createHarness();
     seedLaunchable(harness);
