@@ -2,7 +2,7 @@
 
 ## 1. Task ID and status
 
-`SDR-013` — `READY_FOR_HUMAN_REVIEW`.
+`SDR-013` — `DONE / HUMAN_APPROVED` (2026-12-03).
 
 Documentation and dependency-isolation task. No new research functionality, no paid
 provider call, no deployment, no commit.
@@ -159,3 +159,20 @@ Unchanged but present in the working tree from the owner's clean-slate change: t
 - **Test suite.** Before the change the suite was red because 26 test files could not
   resolve the removed `research` module. After the isolation, 14 of them test the
   archived implementation and were relocated with it; the remaining suite is green.
+
+## 12. Closure (2026-12-03)
+
+The owner approved SDR-013 as `DONE / HUMAN_APPROVED` based on the delivered report and
+required the final documentation corrections:
+
+- `AGENTS.md` names `docs/RESEARCH-METHODOLOGY.md` as the research methodology authority
+  in *Start here*, *Research* and *Documentation authorities*.
+- The same authority replaced the stale `docs/system/research.md` pointer in the
+  SDR-specific discrepancy rule.
+- `docs/system/research.md` is marked as the archived implementation and is not an
+  instruction for the active research module.
+- The task registry records SDR-013 as `DONE / HUMAN_APPROVED`.
+- The changes are committed and pushed.
+
+No application code was changed, the technical debt was not addressed, and no new tasks
+were created.

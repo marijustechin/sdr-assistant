@@ -140,9 +140,9 @@ The paid API budget is zero unless explicitly authorized by the task.
 
 [PRODUCT.md](PRODUCT.md) contains the approved product requirements. If the implementation
 contradicts it, document the discrepancy in
-[docs/system/research.md](docs/system/research.md) rather than changing either silently.
-Preserve the binding research and frontend constraints below. Historical descriptions in
-the system documentation are not current requirements.
+[docs/RESEARCH-METHODOLOGY.md](docs/RESEARCH-METHODOLOGY.md) rather than changing either
+silently. Preserve the binding research and frontend constraints below. Historical
+descriptions in the system documentation are not current requirements.
 
 ### Completion
 
@@ -170,8 +170,10 @@ Every task completion report must contain:
 - [docs/system/harness.md](docs/system/harness.md) — commands, workflow and verification.
 - [docs/system/environment.md](docs/system/environment.md) — environment observations and
   approved solutions.
-- [docs/system/research.md](docs/system/research.md) — actual research implementation and
-  known limitations.
+- [docs/RESEARCH-METHODOLOGY.md](docs/RESEARCH-METHODOLOGY.md) — approved research
+  methodology; the authority for research scope and evaluation.
+- [docs/system/research.md](docs/system/research.md) — archived research implementation
+  (historical reference; not an active-module instruction).
 - [docs/system/frontend.md](docs/system/frontend.md) — approved frontend conventions.
 - [docs/tasks/README.md](docs/tasks/README.md) — authoritative task registry.
 
@@ -212,9 +214,12 @@ Every task completion report must contain:
 - Use fixtures and `temp/` files only for testing and replay, not as current product
   evidence. If a change would alter which sellers qualify, get the owner's explicit
   approval for that behavior change.
-- The actual current stages, integration status and known discrepancies are documented in
-  [docs/system/research.md](docs/system/research.md). Do not treat historical descriptions
-  as current implementation instructions.
+- The research methodology authority is
+  [docs/RESEARCH-METHODOLOGY.md](docs/RESEARCH-METHODOLOGY.md).
+- The active `apps/api/src/modules/research` module is a stub until Research V2 is
+  implemented. The archived implementation is described in
+  [docs/system/research.md](docs/system/research.md) for historical reference only; that
+  document is not an instruction for the active research module.
 
 ### Research Implementation Freeze
 
@@ -289,7 +294,9 @@ These rules are mandatory for every implementation agent.
 - `README.md`: human-facing project overview.
 - `docs/system/harness.md`: operational procedures and commands.
 - `docs/system/environment.md`: environment observations and approved solutions.
-- `docs/system/research.md`: actual research implementation and known limitations.
+- `docs/RESEARCH-METHODOLOGY.md`: approved research methodology and authority.
+- `docs/system/research.md`: archived research implementation (historical; not an
+  active-module instruction).
 - `docs/system/frontend.md`: approved frontend conventions.
 - `docs/decisions/`: approved architectural decisions.
 - `docs/tasks/README.md`: authoritative task registry.
@@ -300,4 +307,5 @@ These rules are mandatory for every implementation agent.
 
 No subordinate document may grant authority prohibited by this file. If the implementation
 contradicts `PRODUCT.md`, document the discrepancy in
-[docs/system/research.md](docs/system/research.md) rather than changing either document.
+[docs/RESEARCH-METHODOLOGY.md](docs/RESEARCH-METHODOLOGY.md) rather than changing either
+document.
