@@ -259,6 +259,29 @@ The current research implementation is temporarily frozen.
 - Any task that changes `apps/web` must include the existing `npm run verify:web` gate in
   its approved proof command. Preserve the frontend architecture requirements.
 
+## Module structure and dependencies
+
+These rules are mandatory for every implementation agent.
+
+- Directory structure must reflect the logical structure and responsibilities of the
+  application.
+- All functionality specific to a module must reside within that module's directory,
+  including its services, helpers, prompts, types and internal submodules.
+- The `modules/` directory must contain independent application modules, not auxiliary
+  components of other modules.
+- Shared infrastructure must reside outside business modules.
+- Modules must not depend on the internal implementation of other modules. Necessary
+  dependencies must use explicit public interfaces.
+- Circular dependencies are prohibited.
+- Removing or replacing a business module must not break unrelated application
+  functionality.
+- Creating a new top-level module or changing the application structure requires human
+  approval.
+- Before completing a task, verify that the directory structure and dependency direction
+  remain consistent with these rules.
+- Do not introduce unnecessary abstraction layers, directories, services or
+  architectural patterns. Prefer simple, readable and logically organized code.
+
 ## Documentation authorities
 
 - `AGENTS.md`: agent authority and execution restrictions.

@@ -2,10 +2,10 @@ import { Buffer } from 'node:buffer';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { EMAIL_ACCOUNT_ENCRYPTION_KEY_ENV, encryptCredential } from '../src/modules/email-accounts/credential-encryption.js';
+import { EMAIL_ACCOUNT_ENCRYPTION_KEY_ENV, encryptCredential } from '../src/modules/platform/crypto/credential-encryption.js';
 import { FirstContactDeliveryAdapter } from '../src/modules/first-contact/first-contact.delivery.adapter.js';
 import type { FirstContactSentCopyPort } from '../src/modules/first-contact/first-contact.ports.js';
-import type { MailDestinationResolver } from '../src/modules/email-accounts/mail-destination.js';
+import type { MailDestinationResolver } from '../src/modules/platform/mail/mail-destination.js';
 import type { ComposedOutreachEmail } from '../src/modules/outreach-email/outreach-email.types.js';
 
 const key = Buffer.alloc(32, 7);

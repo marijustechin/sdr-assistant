@@ -8,12 +8,12 @@ import { MAIL_DESTINATION_RESOLVER } from '../email-accounts/email-connection.to
 import {
   decryptCredential,
   readEncryptionKey,
-} from '../email-accounts/credential-encryption.js';
+} from '../platform/crypto/credential-encryption.js';
 import {
   MailDestinationError,
   type MailDestinationResolver,
   type ResolvedMailDestination,
-} from '../email-accounts/mail-destination.js';
+} from '../platform/mail/mail-destination.js';
 import { canonicalizeMessageId } from '../mailbox-sync/mailbox-message.identity.js';
 import { SMTP_MAIL_SENDER } from '../outreach-email/outreach-email.tokens.js';
 import {

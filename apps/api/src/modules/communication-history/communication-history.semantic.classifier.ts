@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { DeepSeekResponse } from '../research/types.js';
+import type { DeepSeekResponse } from '../platform/llm/llm.types.js';
 import { hasResidualPii } from './communication-history.sanitize.js';
 import {
   SEMANTIC_CONTRACT_VERSION,

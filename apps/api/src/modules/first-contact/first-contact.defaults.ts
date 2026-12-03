@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
-import { MailboxContentCipher } from '../mailbox-sync/mailbox-content-cipher.js';
+import { MailboxContentCipher } from '../platform/crypto/mailbox-content-cipher.js';
 
 import type {
   FirstContactBodyCipher,

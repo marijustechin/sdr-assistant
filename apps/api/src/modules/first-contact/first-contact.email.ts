@@ -1,4 +1,4 @@
-import { normalizePublishedEmail } from '../research-communication/research-recipient-selection.js';
+import { normalizePublishedEmail } from './first-contact.recipient-selection.js';
 
 import type { RecipientProfileEvidence } from './first-contact.types.js';
 

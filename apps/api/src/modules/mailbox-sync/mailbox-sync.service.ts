@@ -14,7 +14,7 @@ import {
 } from '../communication-history/communication-history.index.service.js';
 
 import { imapFingerprint } from './mailbox-account.js';
-import type { MailboxBodyCipher } from './mailbox-content-cipher.js';
+import type { MailboxBodyCipher } from '../platform/crypto/mailbox-content-cipher.js';
 import { discoverMailboxFolders } from './mailbox-folder-discovery.js';
 import {
   collectAttachmentMetadata,

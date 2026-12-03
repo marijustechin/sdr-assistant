@@ -10,7 +10,7 @@ import {
   CredentialEncryptionError,
   encryptCredential,
   readEncryptionKey,
-} from './credential-encryption.js';
+} from '../platform/crypto/credential-encryption.js';
 import type { CreateEmailAccountDto } from './dto/create-email-account.dto.js';
 import type { UpdateEmailAccountDto } from './dto/update-email-account.dto.js';
 import type {

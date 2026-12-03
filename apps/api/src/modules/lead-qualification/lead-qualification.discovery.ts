@@ -13,8 +13,8 @@ import {
   extractAddressEvidence,
   extractCountryCodes,
 } from './lead-qualification.geography.js';
-import { scrapePage } from '../research/lib/firecrawl.js';
-import { searchExa } from '../research/lib/exa-search.js';
+import { scrapePage } from '../platform/scrape/firecrawl.js';
+import { searchExa } from '../platform/search/exa-search.js';
 import {
   SafeHttpClient,
   SafeHttpError,

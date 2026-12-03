@@ -5,7 +5,7 @@ import {
 import {
   selectRecipients,
   type PublishedCompanyRow,
-} from '../modules/research-communication/research-recipient-selection.js';
+} from '../modules/first-contact/first-contact.recipient-selection.js';
 
 const PRODUCT_ID = 'demo-product-sdr0128';
 const RESEARCH_ID = 'demo-first-contact-sdr0128';

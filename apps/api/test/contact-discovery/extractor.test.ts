@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { delimiter } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { extractContactCandidates } from '../../src/modules/contact-discovery/contact-discovery.extractor.js';
+import { extractContactCandidates } from '../../src/modules/lead-qualification/contact-discovery/contact-discovery.extractor.js';
 
 const SOURCE = 'https://example.test/contact';
 

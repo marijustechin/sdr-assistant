@@ -2,17 +2,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { extractContactCandidates } from '../../src/modules/contact-discovery/contact-discovery.extractor.js';
+import { extractContactCandidates } from '../../src/modules/lead-qualification/contact-discovery/contact-discovery.extractor.js';
 import {
   ContactDiscoveryPipeline,
   consolidateContactEvidence,
-} from '../../src/modules/contact-discovery-pipeline/contact-discovery-pipeline.js';
+} from '../../src/modules/lead-qualification/contact-discovery/contact-discovery-pipeline.js';
 import type {
   CompanyContactEvidence,
   ContactDiscoveryPorts,
   FetchedContactPage,
-} from '../../src/modules/contact-discovery-pipeline/contact-discovery-pipeline.types.js';
-import { ContactDiscoveryRuntime } from '../../src/modules/contact-discovery-pipeline/contact-discovery.runtime.js';
+} from '../../src/modules/lead-qualification/contact-discovery/contact-discovery-pipeline.types.js';
+import { ContactDiscoveryRuntime } from '../../src/modules/lead-qualification/contact-discovery/contact-discovery.runtime.js';
 import type { SourceCompany } from '../../src/modules/lead-qualification/lead-qualification.types.js';
 import {
   FakeStore,

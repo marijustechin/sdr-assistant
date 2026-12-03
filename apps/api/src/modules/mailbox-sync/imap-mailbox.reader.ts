@@ -12,7 +12,7 @@ import {
 import {
   decryptCredential,
   readEncryptionKey,
-} from '../email-accounts/credential-encryption.js';
+} from '../platform/crypto/credential-encryption.js';
 import {
   CONNECTION_VERIFICATION_TIMEOUTS,
   isAllowedMailPort,
@@ -21,7 +21,7 @@ import { withConnectionTimeout } from '../email-accounts/email-connection-errors
 import {
   type MailDestinationResolver,
   type ResolvedMailDestination,
-} from '../email-accounts/mail-destination.js';
+} from '../platform/mail/mail-destination.js';
 import { MailboxSyncError, toMailboxFailureCode } from './mailbox-sync.errors.js';
 import type {
   MailboxAccountSnapshot,

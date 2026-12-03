@@ -12,7 +12,7 @@ import {
   SEMANTIC_MODEL,
   SEMANTIC_PROMPT_VERSION,
 } from '../modules/communication-history/communication-history.semantic.types.js';
-import { MailboxContentCipher } from '../modules/mailbox-sync/mailbox-content-cipher.js';
+import { MailboxContentCipher } from '../modules/platform/crypto/mailbox-content-cipher.js';
 import { FirstContactSemanticAdapter } from '../modules/first-contact/first-contact.semantic.adapter.js';
 import { FirstContactHistoryAdapter } from '../modules/first-contact/first-contact.history.adapter.js';
 import {

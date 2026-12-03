@@ -1,10 +1,10 @@
-import { extractContactCandidates } from '../contact-discovery/contact-discovery.extractor.js';
+import { extractContactCandidates } from './contact-discovery.extractor.js';
 import {
   SafeHttpClient,
   SafeHttpError,
-} from '../lead-qualification/lead-qualification.http.js';
-import { DEFAULT_LEAD_QUALIFICATION_LIMITS } from '../lead-qualification/lead-qualification.constants.js';
-import { searchExa } from '../research/lib/exa-search.js';
+} from '../lead-qualification.http.js';
+import { DEFAULT_LEAD_QUALIFICATION_LIMITS } from '../lead-qualification.constants.js';
+import { searchExa } from '../../platform/search/exa-search.js';
 import {
   ContactDiscoveryPipeline,
 } from './contact-discovery-pipeline.js';

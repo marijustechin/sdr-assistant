@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 
-import { MailboxContentCipher } from '../mailbox-sync/mailbox-content-cipher.js';
-import { llmChat } from '../research/lib/llm-chat.js';
+import { MailboxContentCipher } from '../platform/crypto/mailbox-content-cipher.js';
+import { llmChat } from '../platform/llm/llm-chat.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { CommunicationHistoryIndexService } from './communication-history.index.service.js';
 import { CommunicationHistoryService } from './communication-history.service.js';

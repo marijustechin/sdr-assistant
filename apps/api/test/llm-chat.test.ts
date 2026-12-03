@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LLM_CONFIG_FLASH } from '../src/modules/research/config/llm-config.js';
+import { LLM_CONFIG_FLASH } from '../src/modules/platform/llm/llm-config.js';
 import {
   isInsufficientBalanceError,
   LlmRequestError,
   llmChat,
-} from '../src/modules/research/lib/llm-chat.js';
+} from '../src/modules/platform/llm/llm-chat.js';
+
+// The client reads the key from the environment at call time. A unit test must
+// not depend on the developer's shell or on a real provider key.
+process.env.DEEPSEEK_API_KEY ??= 'test-deepseek-key';
 
 function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {

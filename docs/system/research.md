@@ -1,6 +1,13 @@
-# Research implementation
+# Research implementation (archived)
 
-Status: description of the **current working tree**. The original static description was
+> **Archived implementation.** This document describes the previous research
+> implementation, preserved at `apps/api/archive/research_old_copy`. It does **not**
+> describe the current `apps/api/src/modules/research`, which is a stub that returns
+> HTTP 503 until Research V2 is implemented. The approved methodology is in
+> [RESEARCH-METHODOLOGY.md](../RESEARCH-METHODOLOGY.md). Everything below is historical.
+
+Status: description of the **archived implementation**
+(`apps/api/archive/research_old_copy`). The original static description was
 prepared during SDR-002; SDR-006A, SDR-007 and SDR-007A changed the implemented behaviour
 recorded below. The research implementation remains **frozen** under
 [AGENTS.md](../../AGENTS.md) (Research Implementation Freeze). Read-only inspection and

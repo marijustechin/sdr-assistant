@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 
 import { CreateResearchDto } from './dto/create-research.dto.js';
 import { ResearchService } from './research.service.js';
@@ -11,21 +11,5 @@ export class ResearchController {
   @HttpCode(202)
   start(@Body() dto: CreateResearchDto) {
     return this.researchService.start(dto);
-  }
-
-  @Post(':jobId/resume')
-  @HttpCode(202)
-  resume(@Param('jobId') jobId: string) {
-    return this.researchService.resume(jobId);
-  }
-
-  @Get(':jobId')
-  getById(@Param('jobId') jobId: string) {
-    return this.researchService.getById(jobId);
-  }
-
-  @Get()
-  getAll() {
-    return this.researchService.getAll();
   }
 }

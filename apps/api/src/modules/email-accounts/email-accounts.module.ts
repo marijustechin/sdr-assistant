@@ -9,7 +9,7 @@ import {
 import { EmailAccountsController } from './email-accounts.controller.js';
 import { EmailAccountsService } from './email-accounts.service.js';
 import { ImapFlowConnectionVerifier } from './imap-connection-verifier.js';
-import { SystemMailDestinationResolver } from './mail-destination.js';
+import { SystemMailDestinationResolver } from '../platform/mail/mail-destination.js';
 import { NodemailerSmtpConnectionVerifier } from './smtp-connection-verifier.js';
 
 @Module({

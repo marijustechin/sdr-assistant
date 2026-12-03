@@ -1,6 +1,6 @@
 import {
   normalizePublishedEmail,
-} from '../research-communication/research-recipient-selection.js';
+} from './first-contact.recipient-selection.js';
 
 import type {
   FirstContactPolicyGate,

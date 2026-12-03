@@ -30,6 +30,8 @@ npm-debug.log*
 apps/api/.runs/
 apps/api/src/modules/research/temp/
 apps/api/src/modules/research/stages/01-product-identification/temp/
+apps/api/archive/research_old_copy/temp/
+apps/api/archive/research_old_copy/stages/01-product-identification/temp/
 apps/api/discovery-*.json
 apps/api/crawl-results.json
 apps/api/firecrawl-preview.json

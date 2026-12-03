@@ -1,12 +1,12 @@
 import type {
   ContactCandidate,
   ContactDiscoveryResult,
-} from '../contact-discovery/contact-discovery.types.js';
+} from './contact-discovery.types.js';
 import type {
   SourceCompany,
   SourceEmail,
   SourcePhone,
-} from '../lead-qualification/lead-qualification.types.js';
+} from '../lead-qualification.types.js';
 
 export type ContactEvidenceOrigin =
   | 'stage04'

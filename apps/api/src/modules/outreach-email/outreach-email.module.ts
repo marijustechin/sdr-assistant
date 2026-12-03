@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { MAIL_DESTINATION_RESOLVER } from '../email-accounts/email-connection.tokens.js';
-import { SystemMailDestinationResolver } from '../email-accounts/mail-destination.js';
+import { SystemMailDestinationResolver } from '../platform/mail/mail-destination.js';
 import { OutreachMessageBuilder } from './outreach-message.builder.js';
 import { SMTP_MAIL_SENDER } from './outreach-email.tokens.js';
 import { NodemailerSmtpMailSender } from './smtp-mail-sender.js';

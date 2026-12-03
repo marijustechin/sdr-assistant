@@ -4,7 +4,7 @@ import {
   decryptCredential,
   encryptCredential,
   readEncryptionKey,
-} from '../email-accounts/credential-encryption.js';
+} from './credential-encryption.js';
 
 /**
  * Body encryption for the communication history. It reuses the existing

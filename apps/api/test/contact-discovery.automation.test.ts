@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PrismaService } from '../src/modules/prisma/prisma.service.js';
-import { ContactDiscoveryAutomationService, STAGE05_PENDING_STAGE } from '../src/modules/contact-discovery-pipeline/contact-discovery.automation.js';
-import type { ContactDiscoveryRuntime } from '../src/modules/contact-discovery-pipeline/contact-discovery.runtime.js';
+import { ContactDiscoveryAutomationService, STAGE05_PENDING_STAGE } from '../src/modules/lead-qualification/contact-discovery/contact-discovery.automation.js';
+import type { ContactDiscoveryRuntime } from '../src/modules/lead-qualification/contact-discovery/contact-discovery.runtime.js';
 
 function automation(
   start: ReturnType<typeof vi.fn>,

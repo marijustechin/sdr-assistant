@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
-import { decryptCredential, readEncryptionKey } from './credential-encryption.js';
+import { decryptCredential, readEncryptionKey } from '../platform/crypto/credential-encryption.js';
 import {
   CONNECTION_VERIFICATION_TIMEOUTS,
   isAllowedMailPort,
@@ -32,7 +32,7 @@ import {
   MailDestinationError,
   type MailDestinationResolver,
   type ResolvedMailDestination,
-} from './mail-destination.js';
+} from '../platform/mail/mail-destination.js';
 import type { SmtpConnectionVerifier } from './smtp-connection-verifier.js';
 
 export type ConnectionVerificationResult = {

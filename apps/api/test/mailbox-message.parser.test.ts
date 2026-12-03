@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import { describe, expect, it } from 'vitest';
 
 import { imapFingerprint } from '../src/modules/mailbox-sync/mailbox-account.js';
-import { MailboxContentCipher } from '../src/modules/mailbox-sync/mailbox-content-cipher.js';
+import { MailboxContentCipher } from '../src/modules/platform/crypto/mailbox-content-cipher.js';
 import { discoverMailboxFolders } from '../src/modules/mailbox-sync/mailbox-folder-discovery.js';
 import { parseReferencesHeader } from '../src/modules/mailbox-sync/imap-mailbox.reader.js';
 import {

@@ -9,12 +9,12 @@ import {
   EMAIL_ACCOUNT_ENCRYPTION_KEY_ENV,
   encryptCredential,
   parseEncryptionKey,
-} from '../src/modules/email-accounts/credential-encryption';
+} from '../src/modules/platform/crypto/credential-encryption';
 import {
   MailDestinationError,
   type MailDestinationResolver,
   type ResolvedMailDestination,
-} from '../src/modules/email-accounts/mail-destination';
+} from '../src/modules/platform/mail/mail-destination';
 import { SendTestEmailDto } from '../src/modules/outreach-email/dto/send-test-email.dto';
 import { OutreachMessageBuilder } from '../src/modules/outreach-email/outreach-message.builder';
 import type { ComposedOutreachEmail } from '../src/modules/outreach-email/outreach-email.types';

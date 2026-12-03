@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { CommunicationHistoryModule } from '../communication-history/communication-history.module.js';
 import { MAIL_DESTINATION_RESOLVER } from '../email-accounts/email-connection.tokens.js';
-import { SystemMailDestinationResolver } from '../email-accounts/mail-destination.js';
+import { SystemMailDestinationResolver } from '../platform/mail/mail-destination.js';
 import { MailboxSyncModule } from '../mailbox-sync/mailbox-sync.module.js';
 import { OutreachEmailModule } from '../outreach-email/outreach-email.module.js';
 import { PrismaModule } from '../prisma/prisma.module.js';

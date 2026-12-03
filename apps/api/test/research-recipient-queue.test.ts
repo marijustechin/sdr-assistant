@@ -8,7 +8,7 @@ import {
   normalizePublishedEmail,
   selectRecipients,
   usablePublishedEmails,
-} from '../src/modules/research-communication/research-recipient-selection';
+} from '../src/modules/first-contact/first-contact.recipient-selection';
 import {
   DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
   parseRecipientQueueQuery,

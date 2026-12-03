@@ -10,10 +10,10 @@ import {
 import {
   decryptCredential,
   readEncryptionKey,
-} from '../email-accounts/credential-encryption.js';
+} from '../platform/crypto/credential-encryption.js';
 import { withConnectionTimeout } from '../email-accounts/email-connection-errors.js';
 import { MAIL_DESTINATION_RESOLVER } from '../email-accounts/email-connection.tokens.js';
-import type { MailDestinationResolver } from '../email-accounts/mail-destination.js';
+import type { MailDestinationResolver } from '../platform/mail/mail-destination.js';
 import { discoverMailboxFolders } from '../mailbox-sync/mailbox-folder-discovery.js';
 import type { MailboxFolderDescriptor } from '../mailbox-sync/mailbox-sync.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';

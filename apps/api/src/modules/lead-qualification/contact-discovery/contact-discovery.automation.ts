@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 
-import { PrismaService } from '../prisma/prisma.service.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
 import { ContactDiscoveryRuntime } from './contact-discovery.runtime.js';
 
 export const CONTACT_DISCOVERY_RUNTIME = Symbol('CONTACT_DISCOVERY_RUNTIME');

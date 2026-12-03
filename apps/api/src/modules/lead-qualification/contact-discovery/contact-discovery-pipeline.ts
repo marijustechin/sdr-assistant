@@ -2,11 +2,11 @@ import {
   normalisePhone,
   phoneCountryCandidates,
   resolveCountryCode,
-} from '../lead-qualification/lead-qualification.geography.js';
+} from '../lead-qualification.geography.js';
 import type {
   ContactCandidate,
   ContactDiscoveryResult,
-} from '../contact-discovery/contact-discovery.types.js';
+} from './contact-discovery.types.js';
 import type {
   ContactDiscoveryCompanyResult,
   ContactDiscoveryLimits,
@@ -28,7 +28,7 @@ import {
 import type {
   SourceCompany,
   SourceStudy,
-} from '../lead-qualification/lead-qualification.types.js';
+} from '../lead-qualification.types.js';
 
 const PARTNER_PATH =
   /(?:partner|distributor|dealer|reseller|representative|atstov|filial|branch|where-to-buy|network|agent|import)/i;

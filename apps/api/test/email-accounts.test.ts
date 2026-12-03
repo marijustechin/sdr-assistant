@@ -11,7 +11,7 @@ import {
   encryptCredential,
   parseEncryptionKey,
   readEncryptionKey,
-} from '../src/modules/email-accounts/credential-encryption';
+} from '../src/modules/platform/crypto/credential-encryption';
 import { CreateEmailAccountDto } from '../src/modules/email-accounts/dto/create-email-account.dto';
 import { UpdateEmailAccountDto } from '../src/modules/email-accounts/dto/update-email-account.dto';
 import {

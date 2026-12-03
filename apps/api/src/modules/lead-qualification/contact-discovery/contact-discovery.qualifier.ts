@@ -1,7 +1,7 @@
-import type { RunBudget } from '../lead-qualification/lead-qualification.engine.js';
+import type { RunBudget } from '../lead-qualification.engine.js';
 import type {
   CompanyQualifier,
-} from '../lead-qualification/lead-qualification.engine.js';
+} from '../lead-qualification.engine.js';
 import type {
   ContactDiscoveryCompanyResult,
   ContactSource,
@@ -12,7 +12,7 @@ import type {
   QualificationChecks,
   QualificationContext,
   SourceCompany,
-} from '../lead-qualification/lead-qualification.types.js';
+} from '../lead-qualification.types.js';
 
 const CONTACT_DISCOVERY_VERSION = 'contact-discovery-v1';
 const CONTACT_DISCOVERY_POLICY = 'contact-discovery-v1';

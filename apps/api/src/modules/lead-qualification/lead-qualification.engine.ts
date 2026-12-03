@@ -1,4 +1,4 @@
-import { isInsufficientBalanceError } from '../research/lib/llm-chat.js';
+import { isInsufficientBalanceError } from '../platform/llm/llm-chat.js';
 import {
   assessActivity,
   assessRelevance,

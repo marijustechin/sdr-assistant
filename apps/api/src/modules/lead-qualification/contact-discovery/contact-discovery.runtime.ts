@@ -1,11 +1,11 @@
 import type {
   QualificationStore,
-} from '../lead-qualification/lead-qualification.repository.js';
+} from '../lead-qualification.repository.js';
 import {
   LeadQualificationService,
   type StartOptions,
-} from '../lead-qualification/lead-qualification.service.js';
-import type { RunView } from '../lead-qualification/lead-qualification.service.js';
+} from '../lead-qualification.service.js';
+import type { RunView } from '../lead-qualification.service.js';
 import {
   ContactDiscoveryQualifier,
   CONTACT_DISCOVERY_POLICY,

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-import { llmChat } from '../research/lib/llm-chat.js';
+import { llmChat } from '../platform/llm/llm-chat.js';
 import { DEFAULT_LEAD_QUALIFICATION_LIMITS } from './lead-qualification.constants.js';
 import { LeadQualificationController } from './lead-qualification.controller.js';
 import {

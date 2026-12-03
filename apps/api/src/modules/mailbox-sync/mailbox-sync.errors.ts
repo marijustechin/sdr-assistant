@@ -1,6 +1,6 @@
 import type { EmailVerificationFailureCode } from '../email-accounts/email-connection.constants.js';
 import { classifyConnectionFailure } from '../email-accounts/email-connection-errors.js';
-import { MailDestinationError } from '../email-accounts/mail-destination.js';
+import { MailDestinationError } from '../platform/mail/mail-destination.js';
 
 /**
  * Safe failure vocabulary for mailbox acquisition. Verification codes are

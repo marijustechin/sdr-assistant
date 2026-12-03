@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 
-import { PrismaModule } from '../prisma/prisma.module.js';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { PrismaQualificationStore } from '../lead-qualification/lead-qualification.repository.js';
+import { PrismaModule } from '../../prisma/prisma.module.js';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { PrismaQualificationStore } from '../lead-qualification.repository.js';
 import {
   ContactDiscoveryAutomationService,
   CONTACT_DISCOVERY_RUNTIME,

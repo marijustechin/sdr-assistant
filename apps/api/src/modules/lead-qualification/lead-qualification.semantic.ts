@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import type { LLMConfig, DeepSeekResponse } from '../research/types.js';
-import { llmChat } from '../research/lib/llm-chat.js';
+import type { LLMConfig, DeepSeekResponse } from '../platform/llm/llm.types.js';
+import { llmChat } from '../platform/llm/llm-chat.js';
 import { LEAD_QUALIFICATION_SEMANTIC_PROMPT } from './lead-qualification.prompt.js';
 import type {
   SemanticAssessment,

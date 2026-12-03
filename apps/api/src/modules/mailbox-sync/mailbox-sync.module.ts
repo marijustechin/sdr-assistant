@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 
 import { MAIL_DESTINATION_RESOLVER } from '../email-accounts/email-connection.tokens.js';
-import { SystemMailDestinationResolver } from '../email-accounts/mail-destination.js';
+import { SystemMailDestinationResolver } from '../platform/mail/mail-destination.js';
 import { CommunicationHistoryModule } from '../communication-history/communication-history.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
-import { MailboxContentCipher } from './mailbox-content-cipher.js';
+import { MailboxContentCipher } from '../platform/crypto/mailbox-content-cipher.js';
 import { MailboxSyncController } from './mailbox-sync.controller.js';
 import { defaultMailboxSyncOptions } from './mailbox-sync.constants.js';
 import { ImapMailboxReaderFactory } from './imap-mailbox.reader.js';

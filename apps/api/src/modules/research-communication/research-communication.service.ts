@@ -26,7 +26,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import {
   selectRecipients,
   type RecipientSelectionReason,
-} from './research-recipient-selection.js';
+} from '../first-contact/first-contact.recipient-selection.js';
 import {
   DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
   type RecipientQueueQuery,

@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
-import { decryptCredential, readEncryptionKey } from '../email-accounts/credential-encryption.js';
+import { decryptCredential, readEncryptionKey } from '../platform/crypto/credential-encryption.js';
 import {
   CONNECTION_VERIFICATION_TIMEOUTS,
   isAllowedMailPort,
@@ -18,7 +18,7 @@ import {
   MailDestinationError,
   type MailDestinationResolver,
   type ResolvedMailDestination,
-} from '../email-accounts/mail-destination.js';
+} from '../platform/mail/mail-destination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OutreachMessageBuilder } from './outreach-message.builder.js';
 import { SMTP_MAIL_SENDER } from './outreach-email.tokens.js';

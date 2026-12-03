@@ -15,7 +15,7 @@ import {
   decryptCredential,
   encryptCredential,
   parseEncryptionKey,
-} from '../src/modules/email-accounts/credential-encryption';
+} from '../src/modules/platform/crypto/credential-encryption';
 import { UpdateEmailAccountDto } from '../src/modules/email-accounts/dto/update-email-account.dto';
 import {
   toEmailAccountResponse,
@@ -42,7 +42,7 @@ import {
   SystemMailDestinationResolver,
   normalizeMailHostname,
   type ResolvedMailDestination,
-} from '../src/modules/email-accounts/mail-destination';
+} from '../src/modules/platform/mail/mail-destination';
 import type { SmtpConnectionVerifier } from '../src/modules/email-accounts/smtp-connection-verifier';
 import { NodemailerSmtpConnectionVerifier } from '../src/modules/email-accounts/smtp-connection-verifier';
 import type { PrismaService } from '../src/modules/prisma/prisma.service';

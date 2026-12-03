@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 import type { CommunicationHistoryIndexPort } from '../src/modules/communication-history/communication-history.index.service.js';
-import { MailboxContentCipher } from '../src/modules/mailbox-sync/mailbox-content-cipher.js';
+import { MailboxContentCipher } from '../src/modules/platform/crypto/mailbox-content-cipher.js';
 import { imapFingerprint } from '../src/modules/mailbox-sync/mailbox-account.js';
 import { MailboxSyncError } from '../src/modules/mailbox-sync/mailbox-sync.errors.js';
 import { MAILBOX_SYNC_FREQUENCY_KEY } from '../src/modules/mailbox-sync/mailbox-sync.schedule.js';

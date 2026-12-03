@@ -1,5 +1,5 @@
 import type { EmailVerificationFailureCode } from './email-connection.constants.js';
-import { MailDestinationError } from './mail-destination.js';
+import { MailDestinationError } from '../platform/mail/mail-destination.js';
 
 /**
  * The overall verification timeout. It is separate from the library's own
