@@ -48,13 +48,16 @@ export default async function EditProductPage({
       </p>
 
       <h1>Edit product</h1>
-      <p className="muted">Update the product name and description.</p>
+      <p className="muted">
+        Update the product details and commercial category.
+      </p>
 
       <section className="card">
         <EditProductForm
           productId={product.id}
           name={product.name}
           description={product.description}
+          commercialContext={product.commercialContext}
         />
       </section>
     </main>

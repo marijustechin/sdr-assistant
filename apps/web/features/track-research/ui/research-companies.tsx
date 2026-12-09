@@ -24,6 +24,7 @@ import {
   unreadableDataMessage,
 } from '../model/presentation';
 import { CompanyCard } from './company-card';
+import { ResearchCandidates } from './research-candidates';
 
 const PAGE_SIZE = 20;
 
@@ -87,6 +88,10 @@ export function ResearchCompanies({ result }: { result: ResearchResultView }) {
   );
 
   const pageData = paginate(filtered, page, PAGE_SIZE);
+
+  if (result.state === 'candidates') {
+    return <ResearchCandidates result={result} />;
+  }
 
   if (result.state !== 'profiles') {
     return (

@@ -13,6 +13,7 @@ export class ProductsService {
       data: {
         name: dto.name,
         description: dto.description ?? '',
+        commercialContext: dto.commercialContext ?? '',
         possibleSearchTerms: dto.possibleSearchTerms ?? [],
       },
     })
@@ -46,6 +47,7 @@ export class ProductsService {
       data: {
         name: dto.name,
         description: dto.description,
+        commercialContext: dto.commercialContext,
         possibleSearchTerms: dto.possibleSearchTerms,
       },
     })

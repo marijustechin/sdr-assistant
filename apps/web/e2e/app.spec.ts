@@ -106,9 +106,72 @@ test('shows product tabs, history and the start form', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Hungary' })).toBeVisible();
 
   await expect(page.getByLabel('Country')).toBeVisible();
+  await expect(page.getByLabel('Commercial category')).toHaveValue(
+    'Sell to distributors and sauna manufacturers in Lithuania.',
+  );
+  await expect(
+    page.getByText(
+      'Describe the commercial product category, including relevant product types and alternatives.',
+    ),
+  ).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Start research' }),
   ).toBeVisible();
+});
+
+test('creates and edits a product commercial category', async ({ page }) => {
+  await page.goto('/products/new');
+
+  await page.getByLabel('Name').fill('Context Product');
+  await page.getByLabel('Description').fill('Product with context.');
+  await page.getByLabel('Commercial category').fill('Initial saved context.');
+  await page.getByRole('button', { name: 'Create product' }).click();
+
+  await expect(page).toHaveURL(/\/products$/);
+  await page.getByRole('link', { name: 'Context Product' }).click();
+
+  await expect(page).toHaveURL(/\/products\/p-created$/);
+  await expect(page.getByLabel('Commercial category')).toHaveValue(
+    'Initial saved context.',
+  );
+
+  await page.getByRole('link', { name: 'Edit' }).click();
+  await expect(page).toHaveURL(/\/products\/p-created\/edit$/);
+  await expect(
+    page.getByRole('heading', { name: 'Edit product' }),
+  ).toBeVisible();
+
+  const editContext = page.getByLabel('Commercial category');
+  await editContext.fill('Updated saved context.');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+
+  await expect(page).toHaveURL(/\/products\/p-created$/);
+  await page.goto('/products/p-created/edit');
+  await expect(page.getByLabel('Commercial category')).toHaveValue(
+    'Updated saved context.',
+  );
+});
+
+test('prefills research context from the product without saving research edits', async ({
+  page,
+}) => {
+  await page.goto('/products/p-abachi');
+
+  const researchContext = page.getByLabel('Commercial category');
+  await expect(researchContext).toHaveValue(
+    'Sell to distributors and sauna manufacturers in Lithuania.',
+  );
+
+  await researchContext.fill('Research-only context for this run.');
+  await page.getByLabel('Country').selectOption('LT');
+  await page.getByRole('button', { name: 'Start research' }).click();
+
+  await expect(page).toHaveURL(/\/researches\/job-complete$/);
+
+  await page.goto('/products/p-abachi/edit');
+  await expect(page.getByLabel('Commercial category')).toHaveValue(
+    'Sell to distributors and sauna manufacturers in Lithuania.',
+  );
 });
 
 test('runs a research to completion and renders the result', async ({
@@ -117,6 +180,9 @@ test('runs a research to completion and renders the result', async ({
   await page.goto('/products/p-abachi');
 
   await page.getByLabel('Country').selectOption('LT');
+  await page
+    .getByLabel('Commercial category')
+    .fill('We want to sell to distributors and sauna manufacturers.');
   await page.getByRole('button', { name: 'Start research' }).click();
 
   await expect(page).toHaveURL(/\/researches\/job-complete$/);
@@ -136,6 +202,9 @@ test('renders a failed run with its error and recovery', async ({ page }) => {
   await page.goto('/products/p-abachi');
 
   await page.getByLabel('Country').selectOption('HU');
+  await page
+    .getByLabel('Commercial category')
+    .fill('We want to sell to distributors and sauna manufacturers.');
   await page.getByRole('button', { name: 'Start research' }).click();
 
   await expect(page).toHaveURL(/\/researches\/job-fails-run$/);
@@ -150,6 +219,52 @@ test('renders a failed run with its error and recovery', async ({ page }) => {
     'Company discovery failed: upstream timeout.',
   );
   await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
+});
+
+test('renders saved Research V2 candidates with classification and evidence', async ({
+  page,
+}) => {
+  await page.goto('/researches/job-candidates');
+
+  await expect(page.getByText('Research completed.')).toBeVisible();
+  await expect(page.getByText('Alpha Sauna OÜ')).toBeVisible();
+  await expect(
+    page.getByText('EXACT_PRODUCT', { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/not been independently verified/i),
+  ).toBeVisible();
+
+  await expect(
+    page.locator('a[href="https://alpha-sauna.test/product"]'),
+  ).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Research summary' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Searches completed', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('47', { exact: true })).toBeVisible();
+});
+
+test('shows factual Research V2 search progress and elapsed time', async ({
+  page,
+}) => {
+  await page.goto('/researches/job-progress');
+
+  const progress = page.getByText(/searches completed · elapsed/);
+
+  await expect(progress).toBeVisible({ timeout: 15_000 });
+  await expect(progress).not.toContainText('%');
+
+  await expect(page.getByText('Research completed.')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByText('47 searches completed', { exact: false }),
+  ).toBeVisible({ timeout: 30_000 });
 });
 
 test('announces a stopped poller with a toast when the job disappears', async ({

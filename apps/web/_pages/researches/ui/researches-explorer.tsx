@@ -34,6 +34,7 @@ const STATUSES: readonly ResearchStatus[] = [
 const AVAILABILITIES: readonly ResearchResultAvailability[] = [
   'profiles',
   'empty',
+  'candidates',
   'historical',
   'not-completed',
   'unsupported',
@@ -66,6 +67,7 @@ function toAvailabilityFilter(
   switch (value) {
     case 'profiles':
     case 'empty':
+    case 'candidates':
     case 'historical':
     case 'not-completed':
     case 'unsupported':
@@ -297,7 +299,8 @@ export function ResearchesExplorer({ items }: ResearchesExplorerProps) {
                 <p className="muted">
                   {RESULT_AVAILABILITY_LABELS[item.resultState]}
                   {(item.resultState === 'profiles' ||
-                    item.resultState === 'empty') && (
+                    item.resultState === 'empty' ||
+                    item.resultState === 'candidates') && (
                     <> · {researchResultSummary(item)}</>
                   )}
                 </p>

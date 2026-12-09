@@ -22,6 +22,8 @@ function product(overrides) {
     name: 'Thermo Abachi Cladding',
     description:
       'Thermally modified Abachi cladding designed primarily for sauna interiors and premium wall or ceiling applications.',
+    commercialContext:
+      'Sell to distributors and sauna manufacturers in Lithuania.',
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
     ...overrides,
@@ -48,11 +50,14 @@ function job(overrides) {
     id: 'job-done',
     productId: 'p-abachi',
     country: 'Lithuania',
+    commercialContext: '',
     status: 'QUEUED',
     stage: null,
     result: null,
     error: null,
     lastHeartbeatAt: null,
+    openaiResponseId: null,
+    searchCount: 0,
     createdAt: CREATED_AT,
     updatedAt: CREATED_AT,
     ...overrides,
@@ -508,6 +513,74 @@ const READABLE_MALFORMED_RESULT = {
   ],
 };
 
+/**
+ * Synthetic Research V2 result. The shape mirrors `schemaVersion: 2`; every
+ * company, domain and evidence URL below is invented test data.
+ */
+const V2_RESULT = {
+  schemaVersion: 2,
+  completedThrough: '01-llm-research',
+  summary:
+    '# Synthetic market research\n\nA synthetic research summary for rendered tests.',
+  companies: [
+    {
+      section: 'EXACT_PRODUCT',
+      name: 'Alpha Sauna OÜ',
+      website: 'alpha-sauna.test',
+      country: 'Lithuania',
+      proposedRelevance: 'EXACT_PRODUCT',
+      evidenceUrls: ['https://alpha-sauna.test/product'],
+    },
+    {
+      section: 'PRODUCT_CATEGORY',
+      name: 'Beta Cladding UAB',
+      website: 'beta-cladding.test',
+      country: 'Lithuania',
+      proposedRelevance: 'PRODUCT_CATEGORY',
+      evidenceUrls: ['https://beta-cladding.test/offer'],
+    },
+    {
+      section: 'UNKNOWN',
+      name: 'Gamma Timber',
+      website: null,
+      country: 'Lithuania',
+      proposedRelevance: 'UNKNOWN',
+      evidenceUrls: [],
+    },
+  ],
+  parse: { tableRows: 3, candidateRows: 3, unreadableRows: 0 },
+  stats: {
+    durationMs: 1_204_000,
+    searchCount: 47,
+    model: 'gpt-6.2-sol',
+    providerStatus: 'completed',
+    usage: {
+      input_tokens: 316_798,
+      input_tokens_details: { cached_tokens: 0 },
+      output_tokens: 14_556,
+      output_tokens_details: { reasoning_tokens: 9_231 },
+      total_tokens: 331_354,
+    },
+    toolUsage: { web_search: { num_requests: 47 } },
+    responseCreatedAt: '2026-12-03T15:41:30.000Z',
+    responseCompletedAt: '2026-12-03T16:01:34.000Z',
+  },
+  warnings: [],
+};
+
+const CANDIDATES_JOB = job({
+  id: 'job-candidates',
+  productId: 'p-abachi',
+  country: 'Lithuania',
+  commercialContext: 'Synthetic cladding category.',
+  status: 'COMPLETED',
+  openaiResponseId: 'resp_candidates',
+  searchCount: 47,
+  createdAt: '2026-12-03T15:41:30.000Z',
+  updatedAt: '2026-12-03T16:01:34.000Z',
+  result: V2_RESULT,
+});
+
 const RESULT_JOBS = {
   'job-many': job({
     id: 'job-many',
@@ -829,6 +902,8 @@ const INITIAL_RECIPIENT_QUEUE_ITEMS = [
     companyName: 'Alpha Sauna OÜ',
     domain: 'alpha-sauna.test',
     primaryEmail: 'sales@alpha-sauna.test',
+    effectiveEmail: 'sales@alpha-sauna.test',
+    effectiveEmailSource: 'PREPARED',
     alternativeEmails: ['info@alpha-sauna.test'],
     selectionReason: 'SALES_DEPARTMENT',
     status: 'PREPARED',
@@ -842,6 +917,8 @@ const INITIAL_RECIPIENT_QUEUE_ITEMS = [
     companyName: null,
     domain: 'beta-wood.test',
     primaryEmail: 'hello@beta-wood.test',
+    effectiveEmail: 'hello@beta-wood.test',
+    effectiveEmailSource: 'PREPARED',
     alternativeEmails: [],
     selectionReason: 'GENERAL_MAILBOX',
     status: 'PREPARED',
@@ -855,6 +932,8 @@ const INITIAL_RECIPIENT_QUEUE_ITEMS = [
     companyName: 'Gamma Heat GmbH',
     domain: 'gamma-heat.test',
     primaryEmail: 'team@gamma-heat.test',
+    effectiveEmail: 'team@gamma-heat.test',
+    effectiveEmailSource: 'PREPARED',
     alternativeEmails: [],
     selectionReason: 'GENERAL_MAILBOX',
     status: 'PREPARED',
@@ -1094,6 +1173,12 @@ const STATIC_JOBS = {
 /** Jobs that advance on every read. */
 const dynamicJobs = {
   'job-complete': { calls: 0, productId: 'p-abachi', country: 'Lithuania' },
+  'job-progress': {
+    calls: 0,
+    productId: 'p-abachi',
+    country: 'Lithuania',
+    createdAt: new Date(Date.now() - 125_000).toISOString(),
+  },
   'job-fails-run': { calls: 0, productId: 'p-abachi', country: 'Hungary' },
   'job-vanishes': { calls: 0, productId: 'p-abachi', country: 'Lithuania' },
 };
@@ -1679,9 +1764,30 @@ function advance(id) {
     id,
     productId: state.productId,
     country: state.country,
-    createdAt: CREATED_AT,
+    createdAt: state.createdAt ?? CREATED_AT,
     updatedAt,
   };
+
+  if (id === 'job-progress') {
+    if (state.calls <= 2) {
+      return job({
+        ...common,
+        commercialContext: 'Synthetic cladding category.',
+        openaiResponseId: 'resp_progress',
+        status: 'RUNNING',
+        searchCount: state.calls * 3,
+      });
+    }
+
+    return job({
+      ...common,
+      commercialContext: 'Synthetic cladding category.',
+      openaiResponseId: 'resp_progress',
+      status: 'COMPLETED',
+      searchCount: 47,
+      result: V2_RESULT,
+    });
+  }
 
   if (id === 'job-complete') {
     if (state.calls <= 1) {
@@ -1991,6 +2097,7 @@ const server = createServer(async (request, response) => {
       id: 'p-created',
       name: String(body.name ?? 'Created product'),
       description: String(body.description ?? ''),
+      commercialContext: String(body.commercialContext ?? ''),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -2018,6 +2125,9 @@ const server = createServer(async (request, response) => {
         ...found,
         name: String(body.name ?? found.name),
         description: String(body.description ?? found.description),
+        commercialContext: String(
+          body.commercialContext ?? found.commercialContext,
+        ),
         updatedAt: new Date().toISOString(),
       };
       createdProducts.set(updated.id, updated);
@@ -2595,6 +2705,9 @@ const server = createServer(async (request, response) => {
 
     if (id === 'job-stage05-running') {
       return send(response, 200, STAGE05_RUNNING_JOB);
+    }
+    if (id === 'job-candidates') {
+      return send(response, 200, CANDIDATES_JOB);
     }
     if (Object.hasOwn(STATIC_JOBS, id)) {
       return send(response, 200, STATIC_JOBS[id]);

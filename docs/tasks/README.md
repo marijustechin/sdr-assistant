@@ -62,6 +62,7 @@ Rules:
 | SDR-012A | Commercial Sending Policy Activation | DONE / HUMAN_APPROVED | [SDR-012A-commercial-sending-policy-activation.md](SDR-012A-commercial-sending-policy-activation.md) |
 | SDR-013 | Research V2 Methodology Approval and Legacy Research Isolation | DONE / HUMAN_APPROVED | [SDR-013-research-methodology-and-legacy-research-isolation.md](SDR-013-research-methodology-and-legacy-research-isolation.md) |
 | SDR-014 | Module structure and dependency cleanup | DONE / HUMAN_APPROVED | [SDR-014-module-structure-and-dependency-cleanup.md](SDR-014-module-structure-and-dependency-cleanup.md) |
+| SDR-015 | Research persistence, progress and results UI | DONE / HUMAN_APPROVED | [SDR-015-research-persistence-progress-and-results.md](SDR-015-research-persistence-progress-and-results.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -1091,3 +1092,32 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   sending remains disabled for initial deployment verification
   (`FIRST_CONTACT_SCHEDULER_ENABLED=false`). Evidence:
   [SDR-012A §22](SDR-012A-commercial-sending-policy-activation.md#22-human-acceptance-and-final-closure-2026-12-02).
+
+- 2026-12-09 — **SDR-015 `DONE / HUMAN_APPROVED`**: Research V2 runs now create a
+  `researches` row with product, country and the submitted Commercial category; persist the
+  OpenAI response ID, real completed-search count, heartbeat, terminal status/error, the
+  complete provider response and a deterministic `schemaVersion: 2` result (candidates,
+  proposed classifications, evidence URLs, model text, usage/tool usage and duration);
+  expose `GET /research` and `GET /research/:id` with a public projection that excludes
+  `rawResponse`; and render factual search/elapsed progress plus saved candidates in the
+  existing workspace. The parser was verified against the actual 2026-12-05/08/09 temp
+  responses, SOL and the original cancelled Experiment A; the 2026-12-05 second response
+  now yields **81** candidates (6 exact / 62 category / 13 unknown) after the `Candidate`
+  header correction. Proof: API build PASS, **601** API tests passed (7 skipped),
+  `verify:web` **283** tests plus typecheck/lint/format PASS, and Playwright **80/80**
+  passed in 3.0 minutes; the whole canonical command exited 0. The SDR-012.3 contract was
+  checked: zero-alternative rows omit the disclosure, so the authorized narrow E2E
+  assertion correction now verifies that the empty block and its text are absent.
+  The additive migration was then applied to the local DEV database after a preflight and
+  a verified protected backup (7,227,089 bytes, SHA-256 `048b2ca4…91af3`): **21/21**
+  migrations applied, all existing counts and the research content fingerprint unchanged,
+  new columns defaulted without row rewrites. No explicit API restart and no paid provider
+  call were made by the agent. The human owner then completed the live UI run on Thermo
+  Abachi Cladding / Latvia: `COMPLETED`, 9:52, 39 searches, **65** candidates (5 exact /
+  54 category / 6 unknown), with working progress, history and results presentation. The
+  final persisted record (`cmxg6qs4p0000sgsw57fqdnw1`) was checked read-only against
+  `rawResponse`: summary text, all 65 companies, classifications, 140 evidence URLs, parse
+  counters and every usage/tool/timing statistic matched; no mismatches. SDR-015 is
+  `DONE / HUMAN_APPROVED`; the closure commit and push are recorded in the completion
+  report. Evidence:
+  [SDR-015 §7.4–§7.6](SDR-015-research-persistence-progress-and-results.md#74-alternative-contacts-contract-review-and-final-proof-run).

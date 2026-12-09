@@ -10,6 +10,7 @@ export type ProductFormState = {
   fieldErrors?: {
     name?: string[];
     description?: string[];
+    commercialContext?: string[];
   };
 };
 
@@ -19,6 +20,9 @@ export async function createProduct(
 ): Promise<ProductFormState> {
   const name = String(formData.get('name') ?? '').trim();
   const description = String(formData.get('description') ?? '').trim();
+  const commercialContext = String(
+    formData.get('commercialContext') ?? '',
+  ).trim();
 
   const fieldErrors: NonNullable<ProductFormState['fieldErrors']> = {};
 
@@ -32,11 +36,21 @@ export async function createProduct(
     fieldErrors.description = ['Description must be 2000 characters or fewer.'];
   }
 
+  if (commercialContext.length > 4000) {
+    fieldErrors.commercialContext = [
+      'Commercial category must be 4000 characters or fewer.',
+    ];
+  }
+
   if (Object.keys(fieldErrors).length > 0) {
     return { fieldErrors };
   }
 
-  const result = await createProductRequest({ name, description });
+  const result = await createProductRequest({
+    name,
+    description,
+    commercialContext,
+  });
 
   if (!result.ok) {
     return { message: result.message };

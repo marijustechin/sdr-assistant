@@ -12,11 +12,14 @@ function research(overrides: Partial<ResearchResponse> = {}): ResearchResponse {
     id: 'research-1',
     productId: 'product-1',
     country: 'Lithuania',
+    commercialContext: '',
     status: 'COMPLETED',
     stage: null,
     result: null,
     error: null,
     lastHeartbeatAt: null,
+    openaiResponseId: null,
+    searchCount: 0,
     createdAt: '2026-11-20T10:00:00.000Z',
     updatedAt: '2026-11-20T10:10:00.000Z',
     ...overrides,
@@ -260,16 +263,127 @@ describe('parseResearchResult', () => {
     ).toMatchObject({ state: 'unsupported', detail: 'unknown-format' });
   });
 
+  it('reads a Research V2 candidate result without reclassifying it', () => {
+    const v2Result = {
+      schemaVersion: 2,
+      completedThrough: '01-llm-research',
+      summary: 'Model summary text.',
+      companies: [
+        {
+          section: 'EXACT_PRODUCT',
+          name: 'Alpha UAB',
+          website: 'alpha.lt',
+          country: 'Lithuania',
+          proposedRelevance: 'EXACT_PRODUCT',
+          evidenceUrls: ['https://alpha.lt/product'],
+        },
+        {
+          section: 'PRODUCT_CATEGORY',
+          name: 'Beta UAB',
+          website: null,
+          country: 'Lithuania',
+          proposedRelevance: 'POTENTIAL_BUYER',
+          evidenceUrls: [],
+        },
+        {
+          section: 'UNKNOWN',
+          name: 'Gamma UAB',
+          proposedRelevance: 'SOMETHING_ELSE',
+          evidenceUrls: ['https://gamma.lt'],
+        },
+      ],
+      parse: { tableRows: 3, candidateRows: 3, unreadableRows: 0 },
+      stats: {
+        durationMs: 1_204_000,
+        searchCount: 47,
+        model: 'gpt-6.2-sol',
+        providerStatus: 'completed',
+        usage: {
+          input_tokens: 316_798,
+          input_tokens_details: { cached_tokens: 0 },
+          output_tokens: 14_556,
+          output_tokens_details: { reasoning_tokens: 9_231 },
+          total_tokens: 331_354,
+        },
+        toolUsage: { web_search: { num_requests: 47 } },
+        responseCreatedAt: '2026-12-03T15:41:30.000Z',
+        responseCompletedAt: '2026-12-03T16:01:34.000Z',
+      },
+      warnings: ['One note.'],
+    };
+
+    const parsed = parseResearchResult(research({ result: v2Result }));
+
+    expect(parsed.state).toBe('candidates');
+    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.completedThrough).toBe('01-llm-research');
+    expect(parsed.companies).toEqual([]);
+    expect(parsed.candidates).toHaveLength(3);
+    expect(parsed.candidates[0]).toMatchObject({
+      name: 'Alpha UAB',
+      website: 'alpha.lt',
+      country: 'Lithuania',
+      proposedRelevance: 'EXACT_PRODUCT',
+    });
+    expect(parsed.candidates[0].evidenceUrls).toEqual([
+      'https://alpha.lt/product',
+    ]);
+    expect(parsed.candidates[1].proposedRelevance).toBe('POTENTIAL_BUYER');
+    expect(parsed.candidates[2].proposedRelevance).toBe('SOMETHING_ELSE');
+    expect(parsed.summaryText).toBe('Model summary text.');
+    expect(parsed.stats).toMatchObject({
+      durationMs: 1_204_000,
+      searchCount: 47,
+      model: 'gpt-6.2-sol',
+      inputTokens: 316_798,
+      outputTokens: 14_556,
+      reasoningTokens: 9_231,
+      totalTokens: 331_354,
+    });
+    expect(parsed.warnings).toEqual(['One note.']);
+
+    const item = toResearchListItem(research({ result: v2Result }), 'P');
+    expect(item.resultState).toBe('candidates');
+    expect(item.companyCount).toBe(3);
+    expect(item.offerCount).toBe(0);
+  });
+
+  it('counts unreadable V2 candidate rows but keeps readable rows', () => {
+    const parsed = parseResearchResult(
+      research({
+        result: {
+          schemaVersion: 2,
+          completedThrough: '01-llm-research',
+          summary: '',
+          companies: [
+            { name: 'Readable UAB', proposedRelevance: 'UNKNOWN' },
+            { name: '', proposedRelevance: 'UNKNOWN' },
+            {},
+          ],
+          parse: { tableRows: 3, candidateRows: 1, unreadableRows: 2 },
+          stats: {},
+          warnings: [],
+        },
+      }),
+    );
+
+    expect(parsed.state).toBe('candidates');
+    expect(parsed.candidates).toHaveLength(1);
+    expect(parsed.unreadableCandidates).toBe(2);
+    expect(parsed.summaryText).toBeNull();
+    expect(parsed.stats).toBeNull();
+  });
+
   it('rejects a schema version it does not understand', () => {
     const parsed = parseResearchResult(
       research({
-        result: { ...versionedResult, schemaVersion: 2 },
+        result: { ...versionedResult, schemaVersion: 3 },
       }),
     );
 
     expect(parsed.state).toBe('unsupported');
     expect(parsed.detail).toBe('unsupported-version');
-    expect(parsed.schemaVersion).toBe(2);
+    expect(parsed.schemaVersion).toBe(3);
     expect(parsed.companies).toEqual([]);
   });
 
@@ -554,6 +668,7 @@ describe('parseResearchResult', () => {
   it('offers stable availability labels for every state', () => {
     expect(Object.keys(RESULT_AVAILABILITY_LABELS).sort()).toEqual(
       [
+        'candidates',
         'empty',
         'historical',
         'not-completed',

@@ -1,9 +1,14 @@
 import { Fragment } from 'react';
 
-import type { ResearchResponse, ResearchResultView } from '@/entities/research';
+import type {
+  ResearchResponse,
+  ResearchResultView,
+  ResearchStatsView,
+} from '@/entities/research';
 import { PROFILING_SUMMARY_KEYS } from '@/entities/research/client';
-import { formatDateTime } from '@/shared/lib/format';
+import { formatDateTime, shortenId } from '@/shared/lib/format';
 
+import { formatDuration } from '../model/elapsed';
 import {
   PROFILING_SUMMARY_LABELS,
   resultAvailabilityMessage,
@@ -17,6 +22,82 @@ type ResearchOverviewProps = {
   productName: string;
   onOpenCompanies: () => void;
 };
+
+function ResearchStatistics({ stats }: { stats: ResearchStatsView }) {
+  return (
+    <section className="card">
+      <h2>Research statistics</h2>
+      <dl className="data-list">
+        {stats.model !== null && (
+          <>
+            <dt>Provider model</dt>
+            <dd>{stats.model}</dd>
+          </>
+        )}
+        {stats.providerStatus !== null && (
+          <>
+            <dt>Provider status</dt>
+            <dd>{stats.providerStatus}</dd>
+          </>
+        )}
+        {stats.searchCount !== null && (
+          <>
+            <dt>Searches completed</dt>
+            <dd>{stats.searchCount}</dd>
+          </>
+        )}
+        {stats.durationMs !== null && (
+          <>
+            <dt>Measured duration</dt>
+            <dd>{formatDuration(stats.durationMs)}</dd>
+          </>
+        )}
+        {stats.inputTokens !== null && (
+          <>
+            <dt>Input tokens</dt>
+            <dd>{stats.inputTokens}</dd>
+          </>
+        )}
+        {stats.cachedInputTokens !== null && (
+          <>
+            <dt>Cached input tokens</dt>
+            <dd>{stats.cachedInputTokens}</dd>
+          </>
+        )}
+        {stats.outputTokens !== null && (
+          <>
+            <dt>Output tokens</dt>
+            <dd>{stats.outputTokens}</dd>
+          </>
+        )}
+        {stats.reasoningTokens !== null && (
+          <>
+            <dt>Reasoning tokens</dt>
+            <dd>{stats.reasoningTokens}</dd>
+          </>
+        )}
+        {stats.totalTokens !== null && (
+          <>
+            <dt>Total tokens</dt>
+            <dd>{stats.totalTokens}</dd>
+          </>
+        )}
+        {stats.responseCreatedAt !== null && (
+          <>
+            <dt>Provider started</dt>
+            <dd>{formatDateTime(stats.responseCreatedAt)}</dd>
+          </>
+        )}
+        {stats.responseCompletedAt !== null && (
+          <>
+            <dt>Provider finished</dt>
+            <dd>{formatDateTime(stats.responseCompletedAt)}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
 
 export function ResearchOverview({
   research,
@@ -35,12 +116,26 @@ export function ResearchOverview({
           <dd>{productName}</dd>
           <dt>Country</dt>
           <dd>{research.country}</dd>
+          {research.commercialContext !== '' && (
+            <>
+              <dt>Commercial category</dt>
+              <dd className="prose-block">{research.commercialContext}</dd>
+            </>
+          )}
           <dt>Execution status</dt>
           <dd>{RESEARCH_STATUS_LABELS[research.status]}</dd>
           <dt>Created</dt>
           <dd>{formatDateTime(research.createdAt)}</dd>
           <dt>Last updated</dt>
           <dd>{formatDateTime(research.updatedAt)}</dd>
+          {research.openaiResponseId !== null && (
+            <>
+              <dt>OpenAI response ID</dt>
+              <dd title={research.openaiResponseId}>
+                {shortenId(research.openaiResponseId, 18)}
+              </dd>
+            </>
+          )}
           {research.lastHeartbeatAt !== null && (
             <>
               <dt>Last heartbeat</dt>
@@ -89,7 +184,7 @@ export function ResearchOverview({
 
         {unreadable !== null && <p className="hint">{unreadable}</p>}
 
-        {result.state === 'profiles' && (
+        {(result.state === 'profiles' || result.state === 'candidates') && (
           <div className="actions">
             <button
               type="button"
@@ -101,6 +196,31 @@ export function ResearchOverview({
           </div>
         )}
       </section>
+
+      {result.state === 'candidates' && result.summaryText !== null && (
+        <section className="card">
+          <h2>Research summary</h2>
+          <details className="research-summary-disclosure">
+            <summary>Model research text</summary>
+            <pre className="research-summary">{result.summaryText}</pre>
+          </details>
+        </section>
+      )}
+
+      {result.state === 'candidates' && result.stats !== null && (
+        <ResearchStatistics stats={result.stats} />
+      )}
+
+      {result.state === 'candidates' && result.warnings.length > 0 && (
+        <section className="card">
+          <h2>Research warnings</h2>
+          <ul className="hint candidate-warnings">
+            {result.warnings.map((warning, index) => (
+              <li key={`${warning}-${index}`}>{warning}</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {result.summary !== null && (
         <section className="card">

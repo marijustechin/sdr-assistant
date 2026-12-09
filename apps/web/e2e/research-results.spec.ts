@@ -550,6 +550,9 @@ test('paginates a large result set and does not truncate long evidence', async (
 test('resumes a failed research and keeps polling', async ({ page }) => {
   await page.goto('/products/p-abachi');
   await page.getByLabel('Country').selectOption('HU');
+  await page
+    .getByLabel('Commercial category')
+    .fill('We want to sell to distributors and sauna manufacturers.');
   await page.getByRole('button', { name: 'Start research' }).click();
 
   await expect(page).toHaveURL(/\/researches\/job-fails-run$/);

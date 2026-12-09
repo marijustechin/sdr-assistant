@@ -33,6 +33,7 @@ import { ResearchContacts } from './research-contacts';
 import { ResearchMarket } from './research-market';
 import { ResearchMetrics } from './research-metrics';
 import { ResearchOverview } from './research-overview';
+import { ResearchProgress } from './research-progress';
 import { ResearchSettings } from './research-settings';
 import { ResearchStatusBadge } from './research-status-badge';
 import { ResearchTabs } from './research-tabs';
@@ -127,15 +128,21 @@ export function ResearchWorkspace({
   const isFailed =
     research.status === 'FAILED' || research.status === 'INTERRUPTED';
   const failureMessage = errorMessage ?? transientError;
-  const canResume = isFailed || (isStale && isPolling);
+  // Research V2 has no resume path in this integration. Hide the legacy action
+  // for those runs instead of offering a button that cannot work.
+  const isResearchV2 = research.commercialContext !== '';
+  const canResume = !isResearchV2 && (isFailed || (isStale && isPolling));
   const showCheckAgain = !isPolling && (isFailed || failureMessage !== null);
   const hasResult = research.result !== null && research.result !== undefined;
 
-  // Companies is the default section when profiles are available; an explicit
-  // user choice always wins, and a run that completes while being watched does
-  // not need an extra click to reveal its profiles.
+  // Companies is the default section when candidates or profiles are available;
+  // an explicit user choice always wins, and a run that completes while being
+  // watched does not need an extra click to reveal its result.
   const section: ResearchSection =
-    selectedSection ?? (result.state === 'profiles' ? 'companies' : 'overview');
+    selectedSection ??
+    (result.state === 'profiles' || result.state === 'candidates'
+      ? 'companies'
+      : 'overview');
 
   const execution =
     firstContactPolling.data.state === 'ready'
@@ -293,10 +300,11 @@ export function ResearchWorkspace({
             {statusMessage(isPolling, research.status)}
           </p>
 
+          <ResearchProgress research={research} result={result} />
+
           {isStale && isPolling && (
             <p className="hint">
-              No update for two minutes — the run may be interrupted. Still
-              checking.
+              No progress update for two minutes. Still checking.
             </p>
           )}
 
@@ -359,9 +367,11 @@ export function ResearchWorkspace({
         onChange={selectSection}
         counts={{
           companies:
-            result.state === 'profiles' || result.state === 'empty'
-              ? result.companies.length
-              : null,
+            result.state === 'candidates'
+              ? result.candidates.length
+              : result.state === 'profiles' || result.state === 'empty'
+                ? result.companies.length
+                : null,
           market: marketSummary?.totalOffers ?? null,
           contacts:
             stage05.state.phase === 'completed'

@@ -23,6 +23,12 @@ export class CreateResearchDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
+  @MaxLength(4000)
+  commercialContext!: string;
+
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty()
   @MaxLength(100)
   productId!: string;
 }

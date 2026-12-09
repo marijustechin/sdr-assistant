@@ -165,6 +165,15 @@ describe('researchResultSummary', () => {
     expect(
       researchResultSummary(
         item({
+          resultState: 'candidates',
+          companyCount: 74,
+          offerCount: 0,
+        }),
+      ),
+    ).toBe('74 candidate companies');
+    expect(
+      researchResultSummary(
+        item({
           resultState: 'profiles',
           companyCount: 4,
           offerCount: 6,

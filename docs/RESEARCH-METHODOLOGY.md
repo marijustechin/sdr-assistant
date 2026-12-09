@@ -226,6 +226,13 @@ research.
 - The final provider architecture, adaptive controller, database schema and UI are not
   implemented until the methodology has been experimentally validated.
 
+**Implementation note (2026-12-09).** The human owner authorized SDR-015 to integrate the
+already executed Experiment A process into persistence, progress and results presentation.
+The research prompt, model, web-search configuration, request parameters, stage count and
+classification semantics are unchanged. This note records the authorized departure from
+the “stub” constraint for that integration only; it does not approve a new methodology, a
+new stage or a different provider architecture.
+
 ## 13. Deferred decisions
 
 - The `POTENTIAL_BUYER` definition and the `SELLERS` / `BUYERS` / `BOTH` modes.

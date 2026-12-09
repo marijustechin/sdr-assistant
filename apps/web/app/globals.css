@@ -1957,3 +1957,84 @@
 .recipient-queue-row .actions {
   margin-top: 0;
 }
+
+/* Research V2 progress and candidate results */
+
+.research-progress {
+  margin: 0.35rem 0 0;
+  font-size: 0.86rem;
+}
+
+.research-summary-disclosure {
+  margin-top: 0.5rem;
+}
+
+.research-summary {
+  max-height: 28rem;
+  margin: 0.6rem 0 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--subtle);
+  font-family: inherit;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.candidate-group {
+  margin-top: 1.1rem;
+}
+
+.candidate-section {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.candidate-table-wrap {
+  overflow-x: auto;
+}
+
+.candidate-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.candidate-table th,
+.candidate-table td {
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+  text-align: left;
+}
+
+.candidate-table thead th {
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.candidate-table tbody th {
+  min-width: 12rem;
+  font-weight: 650;
+}
+
+.candidate-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidate-warnings {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+}

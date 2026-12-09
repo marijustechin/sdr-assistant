@@ -78,10 +78,13 @@ export default async function ProductPage({
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
         <section className="card mt-0">
           <h2>Start research</h2>
-          <p className="muted">Choose a country for the research.</p>
+          <p className="muted">
+            Choose a country and describe the commercial category.
+          </p>
           <ResearchForm
             name={product.name}
             description={product.description}
+            commercialContext={product.commercialContext}
             productId={id}
           />
         </section>

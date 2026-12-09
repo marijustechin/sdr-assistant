@@ -21,6 +21,12 @@ export class CreateProductDto {
   @MaxLength(2000)
   description?: string
 
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsOptional()
+  @IsString()
+  @MaxLength(4000)
+  commercialContext?: string
+
   @Transform(({ value }) =>
     Array.isArray(value)
       ? value

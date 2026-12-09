@@ -54,6 +54,31 @@ export function ProductForm() {
         )}
       </div>
 
+      <div className="field">
+        <label htmlFor="commercialContext">Commercial category</label>
+        <textarea
+          id="commercialContext"
+          name="commercialContext"
+          rows={5}
+          maxLength={4000}
+          aria-invalid={state.fieldErrors?.commercialContext ? true : undefined}
+          aria-describedby={
+            state.fieldErrors?.commercialContext
+              ? 'commercial-context-error'
+              : 'commercial-context-hint'
+          }
+        />
+        <p className="hint" id="commercial-context-hint">
+          Describe the commercial product category, including relevant product
+          types and alternatives.
+        </p>
+        {state.fieldErrors?.commercialContext && (
+          <p className="field-error" id="commercial-context-error">
+            {state.fieldErrors.commercialContext[0]}
+          </p>
+        )}
+      </div>
+
       {state.message && (
         <p className="form-error" role="alert">
           {state.message}

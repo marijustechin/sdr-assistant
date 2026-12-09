@@ -121,6 +121,10 @@ export function resultAvailabilityMessage(result: ResearchResultView): string {
       )}.`;
     case 'empty':
       return 'The research completed and found no companies. This is a valid empty result, not a missing result.';
+    case 'candidates':
+      return result.candidates.length === 0
+        ? 'The research completed, but no structured candidate rows could be read from the model output. The model text is preserved in the overview.'
+        : `Candidate companies are available: ${result.candidates.length}.`;
     case 'historical':
       return result.completedThrough === null
         ? 'This research completed without persisted company profiles.'
@@ -163,6 +167,14 @@ export function unreadableDataMessage(
       result.unreadableProfiles === 1
         ? '1 company profile could not be read and is not shown.'
         : `${result.unreadableProfiles} company profiles could not be read and are not shown.`,
+    );
+  }
+
+  if (result.unreadableCandidates > 0) {
+    parts.push(
+      result.unreadableCandidates === 1
+        ? '1 candidate row could not be read and is not shown.'
+        : `${result.unreadableCandidates} candidate rows could not be read and are not shown.`,
     );
   }
 

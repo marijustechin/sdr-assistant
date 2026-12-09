@@ -39,7 +39,12 @@ function result(
     resultsPerQuery: 40,
     summary: null,
     companies: [],
+    candidates: [],
+    summaryText: null,
+    stats: null,
+    warnings: [],
     unreadableProfiles: 0,
+    unreadableCandidates: 0,
     unreadableOffers: 0,
     unreadablePrices: 0,
     legacyNote: null,
@@ -95,6 +100,29 @@ describe('result messages', () => {
     expect(resultAvailabilityMessage(result({ state: 'empty' }))).toContain(
       'valid empty result',
     );
+    expect(
+      resultAvailabilityMessage(
+        result({
+          state: 'candidates',
+          candidates: [
+            {
+              key: 'a',
+              section: null,
+              name: 'A',
+              website: null,
+              country: null,
+              proposedRelevance: 'UNKNOWN',
+              evidenceUrls: [],
+            },
+          ],
+        }),
+      ),
+    ).toContain('Candidate companies are available: 1.');
+    expect(
+      resultAvailabilityMessage(
+        result({ state: 'candidates', candidates: [] }),
+      ),
+    ).toContain('no structured candidate rows');
     expect(
       resultAvailabilityMessage(
         result({ state: 'historical', completedThrough: '02-page-collection' }),

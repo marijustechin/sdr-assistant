@@ -25,6 +25,7 @@ model Product {
   id                  String     @id @default(cuid())
   name                String
   description         String     @default("")
+  commercialContext   String     @default("")
   possibleSearchTerms String[]   @default([])
   createdAt           DateTime   @default(now())
   updatedAt           DateTime   @updatedAt
@@ -38,9 +39,17 @@ model Research {
   productId       String
   product         Product        @relation(fields: [productId], references: [id])
   country         String
+  /// Commercial category submitted for this run; the product value is only a default.
+  commercialContext String       @default("")
   status          ResearchStatus @default(QUEUED)
   stage           String?
   result          Json?
+  /// Full provider response object; never returned by the API.
+  rawResponse     Json?
+  /// Provider response id from `response.created`.
+  openaiResponseId String?
+  /// Completed web-search calls, persisted while the run is active.
+  searchCount     Int            @default(0)
   error           String?
   lastHeartbeatAt DateTime?
   executionToken  String?

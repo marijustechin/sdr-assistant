@@ -19,6 +19,9 @@ export async function startResearch(
   const name = String(formData.get('name') ?? '').trim();
   const description = String(formData.get('description') ?? '').trim();
   const country = findCountry(String(formData.get('country') ?? '').trim());
+  const commercialContext = String(
+    formData.get('commercialContext') ?? '',
+  ).trim();
   const productId = String(formData.get('productId') ?? '').trim();
 
   if (!productId) {
@@ -33,9 +36,16 @@ export async function startResearch(
     return { status: 'error', message: 'Choose a country.' };
   }
 
+  if (!commercialContext) {
+    return {
+      status: 'error',
+      message: 'Describe the commercial product category.',
+    };
+  }
+
   const result = await postJson(
     `${apiUrl}/research`,
-    { name, description, productId, country: country.name },
+    { name, description, productId, country: country.name, commercialContext },
     startResearchResponseSchema,
   );
 

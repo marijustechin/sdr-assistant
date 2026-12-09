@@ -8,6 +8,7 @@ const productSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string(),
+  commercialContext: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -18,6 +19,7 @@ export type Product = z.infer<typeof productSchema>;
 export type ProductInput = {
   name: string;
   description: string;
+  commercialContext: string;
 };
 
 /**

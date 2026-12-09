@@ -51,7 +51,10 @@ test('shows the automatically prepared recipient queue', async ({
 
   const gamma = rows.filter({ hasText: 'Gamma Heat GmbH' });
   await expect(gamma.getByText('General company mailbox')).toBeVisible();
-  await expect(gamma.getByText('0 alternative contacts')).toBeVisible();
+
+  // SDR-012.3: a zero-alternative row omits the disclosure entirely.
+  await expect(gamma.getByText('0 alternative contacts')).toHaveCount(0);
+  await expect(gamma.locator('details')).toHaveCount(0);
 
   await page.getByLabel('Search recipients').fill('gamma');
   await expect(rows).toHaveCount(1);

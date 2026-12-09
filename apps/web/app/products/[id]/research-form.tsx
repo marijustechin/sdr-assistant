@@ -11,12 +11,14 @@ const initialState: ResearchFormState = { status: 'idle' };
 type ResearchFormProps = {
   readonly name: string;
   readonly description: string;
+  readonly commercialContext: string;
   readonly productId: string;
 };
 
 export function ResearchForm({
   name,
   description,
+  commercialContext,
   productId,
 }: ResearchFormProps) {
   const [state, formAction, pending] = useActionState(
@@ -42,6 +44,23 @@ export function ResearchForm({
             </option>
           ))}
         </select>
+      </div>
+
+      <div className="field">
+        <label htmlFor="commercialContext">Commercial category</label>
+        <textarea
+          id="commercialContext"
+          name="commercialContext"
+          rows={5}
+          maxLength={4000}
+          defaultValue={commercialContext}
+          required
+          aria-describedby="commercial-context-hint"
+        />
+        <p className="hint" id="commercial-context-hint">
+          Describe the commercial product category, including relevant product
+          types and alternatives.
+        </p>
       </div>
 
       <div className="actions">

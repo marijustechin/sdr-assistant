@@ -11,12 +11,14 @@ type EditProductFormProps = {
   productId: string;
   name: string;
   description: string;
+  commercialContext: string;
 };
 
 export function EditProductForm({
   productId,
   name,
   description,
+  commercialContext,
 }: EditProductFormProps) {
   const [state, formAction, pending] = useActionState(
     updateProduct.bind(null, productId),
@@ -60,6 +62,32 @@ export function EditProductForm({
         {state.fieldErrors?.description && (
           <p className="field-error" id="description-error">
             {state.fieldErrors.description[0]}
+          </p>
+        )}
+      </div>
+
+      <div className="field">
+        <label htmlFor="commercialContext">Commercial category</label>
+        <textarea
+          id="commercialContext"
+          name="commercialContext"
+          rows={5}
+          maxLength={4000}
+          defaultValue={commercialContext}
+          aria-invalid={state.fieldErrors?.commercialContext ? true : undefined}
+          aria-describedby={
+            state.fieldErrors?.commercialContext
+              ? 'commercial-context-error'
+              : 'commercial-context-hint'
+          }
+        />
+        <p className="hint" id="commercial-context-hint">
+          Describe the commercial product category, including relevant product
+          types and alternatives.
+        </p>
+        {state.fieldErrors?.commercialContext && (
+          <p className="field-error" id="commercial-context-error">
+            {state.fieldErrors.commercialContext[0]}
           </p>
         )}
       </div>

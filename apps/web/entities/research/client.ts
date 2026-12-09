@@ -110,10 +110,12 @@ export type {
   MarketView,
   ProfilingSummary,
   ProfilingSummaryKey,
+  ResearchCandidate,
   ResearchListItem,
   ResearchResultAvailability,
   ResearchResultDetail,
   ResearchResultView,
+  ResearchStatsView,
 } from './model/result';
 export type { ResearchResponse, ResearchStatus } from './model/schema';
 

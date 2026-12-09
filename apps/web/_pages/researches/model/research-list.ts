@@ -154,6 +154,12 @@ export function researchResultSummary(item: ResearchListItem): string {
     }
     case 'empty':
       return '0 company profiles · 0 offers';
+    case 'candidates':
+      return countLabel(
+        item.companyCount ?? 0,
+        'candidate company',
+        'candidate companies',
+      );
     case 'historical':
       return 'Completed without persisted company profiles';
     case 'not-completed':

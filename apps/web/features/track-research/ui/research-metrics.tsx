@@ -11,6 +11,42 @@ export function ResearchMetrics({ result }: { result: ResearchResultView }) {
   const hasCompanyList =
     result.state === 'profiles' || result.state === 'empty';
 
+  if (result.state === 'candidates') {
+    const candidates = result.candidates;
+    const metrics: Metric[] = [
+      { label: 'Candidate companies', value: candidates.length },
+      {
+        label: 'Proposed exact product',
+        value: candidates.filter(
+          (company) => company.proposedRelevance === 'EXACT_PRODUCT',
+        ).length,
+      },
+      {
+        label: 'Proposed product category',
+        value: candidates.filter(
+          (company) => company.proposedRelevance === 'PRODUCT_CATEGORY',
+        ).length,
+      },
+      {
+        label: 'Proposed unknown',
+        value: candidates.filter(
+          (company) => company.proposedRelevance === 'UNKNOWN',
+        ).length,
+      },
+    ];
+
+    return (
+      <dl className="metric-grid" aria-label="Research summary">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="metric">
+            <dt className="metric-label">{metric.label}</dt>
+            <dd className="metric-value">{metric.value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
+
   const metrics: Metric[] = [
     {
       label: 'Company profiles',

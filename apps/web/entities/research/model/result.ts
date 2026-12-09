@@ -32,6 +32,8 @@ export const researchResultAvailabilitySchema = z.enum([
   'profiles',
   /** A present `companies: []` — a valid completed result. */
   'empty',
+  /** Research V2 model candidates. */
+  'candidates',
   /** A completed historical result without a `companies` field. */
   'historical',
   /** The research has not reached a completed final result. */
@@ -180,6 +182,31 @@ export const PROFILING_SUMMARY_KEYS: readonly ProfilingSummaryKey[] = [
   'newCompletionTokens',
 ];
 
+export type ResearchCandidate = {
+  key: string;
+  section: string | null;
+  name: string;
+  website: string | null;
+  country: string | null;
+  /** Copied from the model output; never reclassified or verified here. */
+  proposedRelevance: string;
+  evidenceUrls: string[];
+};
+
+export type ResearchStatsView = {
+  durationMs: number | null;
+  searchCount: number | null;
+  model: string | null;
+  providerStatus: string | null;
+  inputTokens: number | null;
+  cachedInputTokens: number | null;
+  outputTokens: number | null;
+  reasoningTokens: number | null;
+  totalTokens: number | null;
+  responseCreatedAt: string | null;
+  responseCompletedAt: string | null;
+};
+
 export type ResearchResultView = {
   state: ResearchResultAvailability;
   detail: ResearchResultDetail | null;
@@ -188,7 +215,13 @@ export type ResearchResultView = {
   resultsPerQuery: number | null;
   summary: ProfilingSummary | null;
   companies: CompanyProfileView[];
+  candidates: ResearchCandidate[];
+  /** The model's complete output for Research V2. */
+  summaryText: string | null;
+  stats: ResearchStatsView | null;
+  warnings: string[];
   unreadableProfiles: number;
+  unreadableCandidates: number;
   unreadableOffers: number;
   unreadablePrices: number;
   /** A historical string result, shown as stored text instead of raw JSON. */
@@ -218,6 +251,7 @@ export const RESULT_AVAILABILITY_LABELS: Record<
 > = {
   profiles: 'Company profiles available',
   empty: 'Completed — no companies found',
+  candidates: 'Research candidates available',
   historical: 'Completed — profiles not persisted',
   'not-completed': 'Research not completed',
   unsupported: 'Result unavailable',
@@ -550,6 +584,19 @@ function emptyMetadata(): Metadata {
   };
 }
 
+function emptyV2Fields(): Pick<
+  ResearchResultView,
+  'candidates' | 'summaryText' | 'stats' | 'warnings' | 'unreadableCandidates'
+> {
+  return {
+    candidates: [],
+    summaryText: null,
+    stats: null,
+    warnings: [],
+    unreadableCandidates: 0,
+  };
+}
+
 function unavailableResult(
   state: 'not-completed' | 'unsupported',
   detail: ResearchResultDetail | null,
@@ -560,7 +607,127 @@ function unavailableResult(
     detail,
     ...metadata,
     companies: [],
+    ...emptyV2Fields(),
     unreadableProfiles: 0,
+    unreadableOffers: 0,
+    unreadablePrices: 0,
+    legacyNote: null,
+  };
+}
+
+const candidateSchema = z.object({
+  section: z.string().nullable().optional(),
+  name: z.string().min(1),
+  website: z.string().nullable().optional(),
+  country: z.string().nullable().optional(),
+  proposedRelevance: z.string().min(1),
+  evidenceUrls: z.array(z.string()).optional(),
+});
+
+function parseStats(value: unknown): ResearchStatsView | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const usage = isRecord(value.usage) ? value.usage : null;
+  const inputDetails =
+    usage !== null && isRecord(usage.input_tokens_details)
+      ? usage.input_tokens_details
+      : null;
+  const outputDetails =
+    usage !== null && isRecord(usage.output_tokens_details)
+      ? usage.output_tokens_details
+      : null;
+
+  const stats: ResearchStatsView = {
+    durationMs: toFiniteNumber(value.durationMs),
+    searchCount: toFiniteNumber(value.searchCount),
+    model: textOrNull(typeof value.model === 'string' ? value.model : null),
+    providerStatus: textOrNull(
+      typeof value.providerStatus === 'string' ? value.providerStatus : null,
+    ),
+    inputTokens: toFiniteNumber(usage?.input_tokens),
+    cachedInputTokens: toFiniteNumber(inputDetails?.cached_tokens),
+    outputTokens: toFiniteNumber(usage?.output_tokens),
+    reasoningTokens: toFiniteNumber(outputDetails?.reasoning_tokens),
+    totalTokens: toFiniteNumber(usage?.total_tokens),
+    responseCreatedAt: textOrNull(
+      typeof value.responseCreatedAt === 'string'
+        ? value.responseCreatedAt
+        : null,
+    ),
+    responseCompletedAt: textOrNull(
+      typeof value.responseCompletedAt === 'string'
+        ? value.responseCompletedAt
+        : null,
+    ),
+  };
+
+  return Object.values(stats).some((entry) => entry !== null) ? stats : null;
+}
+
+function parseWarnings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (entry): entry is string =>
+          typeof entry === 'string' && entry.trim() !== '',
+      )
+    : [];
+}
+
+function parseCandidateResult(
+  result: Record<string, unknown>,
+  metadata: Metadata,
+): ResearchResultView {
+  const companiesValue = result.companies;
+
+  if (!Array.isArray(companiesValue)) {
+    return unavailableResult('unsupported', 'malformed-companies', metadata);
+  }
+
+  const candidates: ResearchCandidate[] = [];
+  let unreadableCandidates = 0;
+
+  for (const [index, entry] of companiesValue.entries()) {
+    const parsed = candidateSchema.safeParse(entry);
+
+    if (!parsed.success) {
+      unreadableCandidates += 1;
+      continue;
+    }
+
+    const name = textOrNull(parsed.data.name);
+
+    if (name === null) {
+      unreadableCandidates += 1;
+      continue;
+    }
+
+    candidates.push({
+      key: `${name}#${index}`,
+      section: textOrNull(parsed.data.section),
+      name,
+      website: textOrNull(parsed.data.website),
+      country: textOrNull(parsed.data.country),
+      proposedRelevance: parsed.data.proposedRelevance,
+      evidenceUrls: (parsed.data.evidenceUrls ?? []).filter(
+        (url) => url.trim() !== '',
+      ),
+    });
+  }
+
+  return {
+    state: 'candidates',
+    detail: null,
+    ...metadata,
+    companies: [],
+    candidates,
+    summaryText:
+      typeof result.summary === 'string' ? textOrNull(result.summary) : null,
+    stats: parseStats(result.stats),
+    warnings: parseWarnings(result.warnings),
+    unreadableProfiles: 0,
+    unreadableCandidates,
     unreadableOffers: 0,
     unreadablePrices: 0,
     legacyNote: null,
@@ -581,6 +748,7 @@ function parseCompletedResult(
       detail: null,
       ...metadata,
       companies: [],
+      ...emptyV2Fields(),
       unreadableProfiles: 0,
       unreadableOffers: 0,
       unreadablePrices: 0,
@@ -594,6 +762,10 @@ function parseCompletedResult(
 
   const hasSchemaVersion = Object.hasOwn(result, 'schemaVersion');
   const schemaVersion = toFiniteNumber(result.schemaVersion);
+
+  if (schemaVersion === 2) {
+    return parseCandidateResult(result, metadata);
+  }
 
   if (hasSchemaVersion && schemaVersion !== 1) {
     return unavailableResult('unsupported', 'unsupported-version', {
@@ -618,6 +790,7 @@ function parseCompletedResult(
         detail: null,
         ...metadata,
         companies: [],
+        ...emptyV2Fields(),
         unreadableProfiles: 0,
         unreadableOffers: 0,
         unreadablePrices: 0,
@@ -656,6 +829,7 @@ function parseCompletedResult(
       detail: null,
       ...metadata,
       companies,
+      ...emptyV2Fields(),
       unreadableProfiles,
       unreadableOffers,
       unreadablePrices,
@@ -673,6 +847,7 @@ function parseCompletedResult(
       detail: null,
       ...metadata,
       companies: [],
+      ...emptyV2Fields(),
       unreadableProfiles: 0,
       unreadableOffers: 0,
       unreadablePrices: 0,
@@ -727,7 +902,9 @@ export function toResearchListItem(
   productName: string | null,
 ): ResearchListItem {
   const parsed = parseResearchResult(research);
-  const counted = parsed.state === 'profiles' || parsed.state === 'empty';
+  const isCandidates = parsed.state === 'candidates';
+  const counted =
+    parsed.state === 'profiles' || parsed.state === 'empty' || isCandidates;
 
   return {
     id: research.id,
@@ -741,13 +918,19 @@ export function toResearchListItem(
     resultDetail: parsed.detail,
     completedThrough: parsed.completedThrough,
     schemaVersion: parsed.schemaVersion,
-    companyCount: counted ? parsed.companies.length : null,
-    offerCount: counted
-      ? parsed.companies.reduce(
-          (total, company) => total + company.offers.length,
-          0,
-        )
-      : null,
+    companyCount: isCandidates
+      ? parsed.candidates.length
+      : counted
+        ? parsed.companies.length
+        : null,
+    offerCount: isCandidates
+      ? 0
+      : counted
+        ? parsed.companies.reduce(
+            (total, company) => total + company.offers.length,
+            0,
+          )
+        : null,
     unreadableProfiles: parsed.unreadableProfiles,
   };
 }
