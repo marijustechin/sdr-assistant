@@ -24,9 +24,17 @@ import type {
 } from '../first-contact/first-contact.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  ownerIdentityFromAccount,
+  type OwnerIdentity,
+} from '../first-contact/first-contact.owner.js';
+import {
   selectRecipients,
   type RecipientSelectionReason,
 } from '../first-contact/first-contact.recipient-selection.js';
+import {
+  isCommunicationValidatedVersion,
+  isValidatedContactMetadata,
+} from '../first-contact/communication-validation.js';
 import {
   DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
   type RecipientQueueQuery,
@@ -49,6 +57,7 @@ export type ResearchEmailAccountAssignment = {
 export type RecipientQueuePublication = {
   readonly runId: string;
   readonly publishedAt: string;
+  readonly qualificationVersion: string;
 };
 
 export type RecipientQueueItem = {
@@ -285,11 +294,51 @@ export class ResearchCommunicationService {
     const settings =
       await this.prisma.researchCommunicationSettings.findUnique({
         where: { researchId: jobId },
-        select: { recipientQueueSourceRunId: true },
+        select: {
+          recipientQueueSourceRunId: true,
+          emailAccount: {
+            select: { emailAddress: true, signatureCompany: true },
+          },
+        },
       });
 
+    // SDR-017: never build or replace a communication queue from a run whose
+    // contacts were not validated. The previous queue is left untouched and is
+    // blocked by the first-contact gate.
+    if (!isCommunicationValidatedVersion(publication.qualificationVersion)) {
+      const persistedRunId = settings?.recipientQueueSourceRunId ?? null;
+
+      if (persistedRunId === null) {
+        return this.emptyQueue({
+          publication: null,
+          frozen: false,
+          newerPublication: publication,
+          page: 1,
+          pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
+        });
+      }
+
+      return this.readQueueForSourceRun(
+        jobId,
+        persistedRunId,
+        {
+          q: '',
+          page: 1,
+          pageSize: DEFAULT_RECIPIENT_QUEUE_PAGE_SIZE,
+        },
+        {
+          frozen: await this.isQueueFrozen(jobId),
+          newerPublication: publication,
+        },
+      );
+    }
+
     if (settings?.recipientQueueSourceRunId !== publication.runId) {
-      await this.reconcileRecipientQueue(jobId, publication.runId);
+      await this.reconcileRecipientQueue(
+        jobId,
+        publication.runId,
+        ownerIdentityFromAccount(settings?.emailAccount ?? null),
+      );
     }
 
     // Reconciling can legitimately be skipped when delivery history exists or a
@@ -406,7 +455,7 @@ export class ResearchCommunicationService {
   ): Promise<RecipientQueueView> {
     const sourceRun = await this.prisma.leadQualificationRun.findUnique({
       where: { id: sourceRunId },
-      select: { id: true, publishedAt: true },
+      select: { id: true, publishedAt: true, qualificationVersion: true },
     });
     const publication =
       sourceRun === null || sourceRun.publishedAt === null
@@ -414,6 +463,7 @@ export class ResearchCommunicationService {
         : {
             runId: sourceRun.id,
             publishedAt: sourceRun.publishedAt.toISOString(),
+            qualificationVersion: sourceRun.qualificationVersion,
           };
 
     return this.readRecipientQueue(jobId, publication, query, view);
@@ -445,12 +495,16 @@ export class ResearchCommunicationService {
     const run = await this.prisma.leadQualificationRun.findFirst({
       where: { researchId, publishedAt: { not: null } },
       orderBy: { publishedAt: 'desc' },
-      select: { id: true, publishedAt: true },
+      select: { id: true, publishedAt: true, qualificationVersion: true },
     });
 
     if (run === null || run.publishedAt === null) return null;
 
-    return { runId: run.id, publishedAt: run.publishedAt.toISOString() };
+    return {
+      runId: run.id,
+      publishedAt: run.publishedAt.toISOString(),
+      qualificationVersion: run.qualificationVersion,
+    };
   }
 
   /**
@@ -465,7 +519,17 @@ export class ResearchCommunicationService {
   private async reconcileRecipientQueue(
     jobId: string,
     runId: string,
+    owner: OwnerIdentity,
   ): Promise<void> {
+    const run = await this.prisma.leadQualificationRun.findUnique({
+      where: { id: runId },
+      select: { qualificationVersion: true },
+    });
+
+    if (!isCommunicationValidatedVersion(run?.qualificationVersion ?? null)) {
+      return;
+    }
+
     // Defence in depth: never delete a recipient that already carries an
     // eligibility or delivery history. An execution freezes the queue before
     // this can happen, but a race must not destroy data either.
@@ -487,7 +551,11 @@ export class ResearchCommunicationService {
       },
     });
 
-    const prepared = selectRecipients(rows);
+    if (!rows.every((row) => isValidatedContactMetadata(row.metadata))) {
+      return;
+    }
+
+    const prepared = selectRecipients(rows, owner);
 
     try {
       await this.prisma.$transaction(async (transaction) => {

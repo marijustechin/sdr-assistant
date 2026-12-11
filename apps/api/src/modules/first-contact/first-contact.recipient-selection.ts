@@ -1,3 +1,8 @@
+import {
+  isOwnerCompany,
+  type OwnerIdentity,
+} from './first-contact.owner.js';
+
 /**
  * Deterministic primary-recipient selection for the prepared outreach queue.
  *
@@ -91,8 +96,65 @@ const REASON_RANK: Record<RecipientSelectionReason, number> = {
   INDIVIDUAL_CONTACT: 2,
 };
 
+const PUBLIC_MAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'inbox.lv',
+  'yahoo.com',
+  'hotmail.com',
+  'outlook.com',
+  'mail.ru',
+]);
+
+function companySlug(value: string | null): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48);
+}
+
+/**
+ * A stable, unique queue key for companies whose Research domain is a shared
+ * catalogue. The first company may keep the real domain; a second company on
+ * the same catalogue needs a distinct queue key because the recipient table
+ * remains unique on (researchId, domain). This is a storage key, not a claim
+ * that the catalogue host belongs to the company.
+ */
+function fallbackQueueDomain(
+  row: PublishedCompanyRow,
+  primaryEmail: string,
+  sourceDomain: string,
+  usedDomains: ReadonlySet<string>,
+): string {
+  const primaryDomain = normalizeCompanyDomain(emailDomain(primaryEmail));
+  if (
+    primaryDomain.length > 0 &&
+    !PUBLIC_MAIL_DOMAINS.has(primaryDomain) &&
+    !usedDomains.has(primaryDomain)
+  ) {
+    return primaryDomain;
+  }
+
+  const base = sourceDomain.length > 0 ? sourceDomain : 'company';
+  const stem = companySlug(row.companyName) || 'company';
+  let candidate = `${stem}-${row.sourceCompanyIndex}.${base}`;
+  let suffix = 2;
+  while (usedDomains.has(candidate)) {
+    candidate = `${stem}-${row.sourceCompanyIndex}-${suffix}.${base}`;
+    suffix += 1;
+  }
+  return candidate;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return isRecord(value) ? value : null;
 }
 
 /** Lowercases, decodes and validates one published email value. */
@@ -224,27 +286,49 @@ function compareCandidates(left: Candidate, right: Candidate): number {
  */
 export function selectRecipients(
   rows: readonly PublishedCompanyRow[],
+  owner: OwnerIdentity = { domains: [], names: [] },
 ): PreparedRecipient[] {
   const ordered = [...rows].sort(
     (left, right) => left.sourceCompanyIndex - right.sourceCompanyIndex,
   );
   const usedPrimaryEmails = new Set<string>();
-  const usedDomains = new Set<string>();
+  const usedQueueDomains = new Set<string>();
+  const usedResultIds = new Set<string>();
   const selected: PreparedRecipient[] = [];
 
   for (const row of ordered) {
-    const domain = normalizeCompanyDomain(row.domain);
-    if (domain === '' || usedDomains.has(domain)) continue;
+    // One result is one company. Do not collapse two different companies just
+    // because they share a catalogue host; only the result id and the final
+    // primary email are duplicate keys.
+    if (usedResultIds.has(row.id)) continue;
+    usedResultIds.add(row.id);
 
+    const sourceDomain = normalizeCompanyDomain(row.domain);
     const emails = usablePublishedEmails(row.metadata);
     if (emails.length === 0) continue;
 
-    const companyDomain = stripWww(domain);
+    const contact = asRecord(asRecord(row.metadata)?.contactDiscovery);
+    const companyName =
+      row.companyName ??
+      (typeof contact?.companyName === 'string' ? contact.companyName : null);
+    const companyDomain =
+      row.domain ||
+      (typeof contact?.domain === 'string' ? contact.domain : '');
+    if (
+      isOwnerCompany(
+        { domain: companyDomain, companyName, emails },
+        owner,
+      )
+    ) {
+      continue;
+    }
+
+    const companyDomainBase = stripWww(sourceDomain);
     const candidates: Candidate[] = emails
       .map((value) => ({
         value,
         reason: classifyMailbox(value),
-        sameDomain: stripWww(emailDomain(value)) === companyDomain,
+        sameDomain: stripWww(emailDomain(value)) === companyDomainBase,
       }))
       .sort(compareCandidates);
 
@@ -256,17 +340,21 @@ export function selectRecipients(
     const primary = candidates[primaryIndex];
     if (primary === undefined) continue;
 
+    const queueDomain = usedQueueDomains.has(sourceDomain)
+      ? fallbackQueueDomain(row, primary.value, sourceDomain, usedQueueDomains)
+      : sourceDomain || `company-${row.sourceCompanyIndex}`;
+
     const alternativeEmails = candidates
       .filter((_candidate, index) => index !== primaryIndex)
       .map((candidate) => candidate.value);
 
     usedPrimaryEmails.add(primary.value);
-    usedDomains.add(domain);
+    usedQueueDomains.add(queueDomain);
 
     selected.push({
       sourceResultId: row.id,
       sourceCompanyIndex: row.sourceCompanyIndex,
-      domain,
+      domain: queueDomain,
       companyName: row.companyName,
       primaryEmail: primary.value,
       alternativeEmails,

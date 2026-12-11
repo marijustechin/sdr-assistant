@@ -5,7 +5,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-const API_URL = 'http://127.0.0.1:4100';
+const API_URL = 'http://127.0.0.1:4200';
 
 const SYNTHETIC_BYTES = Buffer.from('synthetic price list bytes');
 

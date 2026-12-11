@@ -37,7 +37,7 @@ export function buildStage05Rows(
       contact,
       displayName:
         contact?.companyName ?? result.source.name ?? result.source.domain,
-      domain: contact?.domain ?? result.source.domain,
+      domain: contact?.domain || result.source.domain,
       usableEmails,
       partnerEmails,
     };
@@ -87,6 +87,12 @@ const REASON_LABELS: Record<string, string> = {
   EMAIL_NOT_FOUND: 'No usable company email found',
   COUNTRY_MISMATCH:
     'Foreign telephone evidence with no target-country establishment',
+  OWN_COMPANY: 'Own company (assigned sender domain)',
+  WEBSITE_UNAVAILABLE: 'Company website unavailable',
+  IRRELEVANT_BUSINESS: 'Commercial activity outside the researched category',
+  INSUFFICIENT_EVIDENCE: 'Insufficient commercial evidence',
+  PROCESSING_FAILED: 'Processing failed technically',
+  DUPLICATE_COMPANY: 'Duplicate of another qualified company',
 };
 
 export function stage05ReasonLabel(reason: string | null): string {

@@ -289,6 +289,12 @@ export type LaunchContext = {
   /** Recipients that belong to the prepared queue's source Stage 05 run. */
   readonly queueRecipientCount: number;
   readonly latestPublishedRunId: string | null;
+  readonly latestPublishedRunVersion: string | null;
+  readonly queueSourceRunVersion: string | null;
+  readonly queueValidation: {
+    readonly validated: boolean;
+    readonly reason: string | null;
+  };
   readonly execution: ExecutionRecord | null;
 };
 

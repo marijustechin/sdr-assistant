@@ -12,7 +12,7 @@ import { createServer } from 'node:http';
  * tests need. `POST /__reset` restores the initial state between tests.
  */
 
-const PORT = Number(process.env.MOCK_API_PORT ?? 4100);
+const PORT = Number(process.env.MOCK_API_PORT ?? 4200);
 
 const CREATED_AT = '2026-11-14T08:51:00.000Z';
 
@@ -613,6 +613,37 @@ const RESULT_JOBS = {
     },
   }),
 
+  'job-stage05-v3': job({
+    id: 'job-stage05-v3',
+    productId: 'p-long',
+    country: 'Latvia',
+    status: 'COMPLETED',
+    createdAt: '2026-12-11T09:00:00.000Z',
+    updatedAt: '2026-12-11T09:31:00.000Z',
+    result: {
+      ...V2_RESULT,
+      companies: [
+        {
+          section: 'EXACT_PRODUCT',
+          name: 'V3 Alpha SIA',
+          website: 'v3-alpha.test',
+          country: 'Latvia',
+          proposedRelevance: 'EXACT_PRODUCT',
+          evidenceUrls: ['https://v3-alpha.test/'],
+        },
+        {
+          section: 'PRODUCT_CATEGORY',
+          name: 'V3 Beta SIA',
+          website: 'v3-beta.test',
+          country: 'Latvia',
+          proposedRelevance: 'PRODUCT_CATEGORY',
+          evidenceUrls: ['https://v3-beta.test/'],
+        },
+      ],
+      parse: { tableRows: 2, candidateRows: 2, unreadableRows: 0 },
+    },
+  }),
+
   'job-malformed': job({
     id: 'job-malformed',
     productId: 'p-long',
@@ -883,6 +914,143 @@ const STAGE05_RESULTS = [
         registrationIdentifiers: [],
         retained: false,
         exclusionReason: 'MISSING_USABLE_COMPANY_EMAIL',
+      },
+    },
+  },
+];
+
+const STAGE05_V3_RUN_ID = 'run-stage05-v3-e2e';
+const STAGE05_V3_RUN = {
+  ...STAGE05_RUN,
+  id: STAGE05_V3_RUN_ID,
+  researchId: 'job-stage05-v3',
+  targetCountry: 'Latvia',
+  qualificationVersion: 'contact-discovery-v3',
+  policyVersion: 'contact-discovery-v3-policy-v1',
+  promptVersion: 'contact-discovery-v3-prompt-v1',
+  inputFingerprint: 'stage05-v3-e2e',
+  companyCount: 2,
+  processedCount: 2,
+  acceptedCount: 1,
+  excludedCount: 1,
+  technicalFailureCount: 0,
+  publishedAt: '2026-12-11T09:31:00.000Z',
+  completedAt: '2026-12-11T09:31:00.000Z',
+  startedAt: '2026-12-11T09:30:00.000Z',
+};
+
+function stage05V3Email(value, confirmed) {
+  return {
+    value,
+    ownership: confirmed ? 'usable' : 'uncertain',
+    confirmed,
+    employeeName: null,
+    employeePosition: null,
+    employeeAssociation: null,
+    kind: 'general',
+    sourceType: 'first-party',
+    belongsToCompany: confirmed ? 'yes' : 'uncertain',
+    quote: `Contact: ${value}`,
+    sources: [
+      {
+        origin: 'firecrawl',
+        method: 'page',
+        sourceUrl: 'https://v3-alpha.test/kontakti',
+        quote: `Contact: ${value}`,
+      },
+    ],
+  };
+}
+
+function stage05V3Contact(domain, name, emails) {
+  return {
+    domain,
+    companyName: name,
+    emails,
+    phones: [],
+    addresses: [],
+    registrationIdentifiers: [],
+    retained: true,
+    exclusionReason: null,
+    validation: {
+      contractVersion: 4,
+      confirmedCount: emails.filter((email) => email.confirmed).length,
+      unconfirmedCount: emails.filter((email) => !email.confirmed).length,
+      maxContacts: 3,
+      researchClassification: 'EXACT_PRODUCT',
+      commercialFit: 'fit',
+    },
+    communicationBlockers: [],
+  };
+}
+
+const STAGE05_V3_RESULTS = [
+  {
+    id: 'stage05-v3-result-alpha',
+    runId: STAGE05_V3_RUN_ID,
+    decision: 'ACCEPTED',
+    primaryExclusionReason: null,
+    source: {
+      researchId: 'job-stage05-v3',
+      sourceCompanyIndex: 0,
+      sourceCompanyKey: 'company:0:v3-alpha.test',
+      domain: 'v3-alpha.test',
+      profileHash: 'hash-v3-alpha',
+      name: 'V3 Alpha SIA',
+      legalName: null,
+      country: 'Latvia',
+    },
+    commercialStatus: 'QUALIFIED',
+    contactStatus: 'VERIFIED_CONTACT',
+    operationalStatus: 'COMPLETED',
+    communicationReady: true,
+    communicationBlockers: [],
+    metadata: {
+      contactDiscovery: stage05V3Contact('v3-alpha.test', 'V3 Alpha SIA', [
+        stage05V3Email('info@v3-alpha.test', true),
+        stage05V3Email('unconfirmed@v3-alpha.test', false),
+      ]),
+    },
+  },
+  {
+    id: 'stage05-v3-result-beta',
+    runId: STAGE05_V3_RUN_ID,
+    decision: 'EXCLUDED',
+    primaryExclusionReason: 'IRRELEVANT_BUSINESS',
+    source: {
+      researchId: 'job-stage05-v3',
+      sourceCompanyIndex: 1,
+      sourceCompanyKey: 'company:1:v3-beta.test',
+      domain: 'v3-beta.test',
+      profileHash: 'hash-v3-beta',
+      name: 'V3 Beta SIA',
+      legalName: null,
+      country: 'Latvia',
+    },
+    commercialStatus: 'NOT_QUALIFIED',
+    contactStatus: 'NOT_EVALUATED',
+    operationalStatus: 'COMPLETED',
+    communicationReady: false,
+    communicationBlockers: ['COMMERCIAL_NOT_QUALIFIED'],
+    metadata: {
+      contactDiscovery: {
+        domain: 'v3-beta.test',
+        companyName: 'V3 Beta SIA',
+        emails: [],
+        phones: [],
+        addresses: [],
+        registrationIdentifiers: [],
+        retained: false,
+        exclusionReason: 'IRRELEVANT_BUSINESS',
+        validation: {
+          contractVersion: 4,
+          confirmedCount: 0,
+          unconfirmedCount: 0,
+          maxContacts: 3,
+          researchClassification: 'PRODUCT_CATEGORY',
+          commercialFit: 'mismatch',
+        },
+        communicationBlockers: ['COMMERCIAL_NOT_QUALIFIED'],
       },
     },
   },
@@ -2631,7 +2799,13 @@ const server = createServer(async (request, response) => {
   }
 
   if (method === 'GET' && path === '/research') {
-    return send(response, 200, Object.values(STATIC_JOBS));
+    // The V3 fixture is reached by id; omit it from the general list so the
+    // existing list-count scenarios keep their dedicated synthetic dataset.
+    return send(
+      response,
+      200,
+      Object.values(STATIC_JOBS).filter((item) => item.id !== 'job-stage05-v3'),
+    );
   }
 
   if (method === 'POST' && path === '/research') {
@@ -2669,6 +2843,7 @@ const server = createServer(async (request, response) => {
   if (stage05LatestMatch !== null && method === 'GET') {
     const id = decodeURIComponent(stage05LatestMatch[1]);
     if (id === 'job-profiles') return send(response, 200, STAGE05_RUN);
+    if (id === 'job-stage05-v3') return send(response, 200, STAGE05_V3_RUN);
     if (id === 'job-stage05-running')
       return send(response, 200, STAGE05_RUNNING);
     return notFound(response, 'No Stage 05 result exists for this research.');
@@ -2679,21 +2854,24 @@ const server = createServer(async (request, response) => {
 
   if (stage05PublishedMatch !== null && method === 'GET') {
     const id = decodeURIComponent(stage05PublishedMatch[1]);
-    return id === 'job-profiles'
-      ? send(response, 200, STAGE05_RUN)
-      : notFound(response, 'No published Stage 05 result exists.');
+    if (id === 'job-profiles') return send(response, 200, STAGE05_RUN);
+    if (id === 'job-stage05-v3') return send(response, 200, STAGE05_V3_RUN);
+    return notFound(response, 'No published Stage 05 result exists.');
   }
 
   const stage05ResultsMatch =
     /^\/lead-qualification-runs\/([^/]+)\/results$/.exec(path);
 
   if (stage05ResultsMatch !== null && method === 'GET') {
-    if (decodeURIComponent(stage05ResultsMatch[1]) !== STAGE05_RUN_ID) {
+    const runId = decodeURIComponent(stage05ResultsMatch[1]);
+    if (runId !== STAGE05_RUN_ID && runId !== STAGE05_V3_RUN_ID) {
       return notFound(response, 'Run not found.');
     }
     const decision = url.searchParams.get('decision') ?? 'ACCEPTED';
+    const rows =
+      runId === STAGE05_V3_RUN_ID ? STAGE05_V3_RESULTS : STAGE05_RESULTS;
     return send(response, 200, {
-      items: STAGE05_RESULTS.filter((item) => item.decision === decision),
+      items: rows.filter((item) => item.decision === decision),
       nextCursor: null,
     });
   }

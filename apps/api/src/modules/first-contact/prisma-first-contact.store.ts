@@ -31,6 +31,8 @@ import {
   parseStage05Evidence,
   profileAssociation,
 } from './first-contact.profile.js';
+import { validateQueueAgainstRun } from './communication-validation.js';
+import { ownerIdentityFromAccount } from './first-contact.owner.js';
 import type {
   BeginSendAttemptInput,
   CreateExecutionInput,
@@ -418,7 +420,7 @@ export class PrismaFirstContactStore implements FirstContactStore {
       this.prisma.leadQualificationRun.findFirst({
         where: { researchId, publishedAt: { not: null } },
         orderBy: { publishedAt: 'desc' },
-        select: { id: true },
+        select: { id: true, qualificationVersion: true },
       }),
     ]);
 
@@ -449,6 +451,52 @@ export class PrismaFirstContactStore implements FirstContactStore {
           }),
     ]);
 
+    const queueSourceRun =
+      queueSourceRunId === null
+        ? null
+        : await this.prisma.leadQualificationRun.findUnique({
+            where: { id: queueSourceRunId },
+            select: { qualificationVersion: true },
+          });
+
+    const [queueRecipients, queueResults] =
+      queueSourceRunId === null
+        ? [[], []]
+        : await Promise.all([
+            this.prisma.researchRecipient.findMany({
+              where: { researchId, sourceRunId: queueSourceRunId },
+              select: {
+                sourceResultId: true,
+                primaryEmail: true,
+                alternativeEmails: true,
+              },
+            }),
+            this.prisma.leadQualificationResult.findMany({
+              where: { runId: queueSourceRunId },
+              select: { id: true, decision: true, metadata: true },
+            }),
+          ]);
+
+    const queueValidation = validateQueueAgainstRun({
+      runVersion: queueSourceRun?.qualificationVersion ?? null,
+      latestPublishedRunId: latestRun?.id ?? null,
+      queueSourceRunId,
+      owner: ownerIdentityFromAccount(
+        account === null
+          ? null
+          : {
+              emailAddress: account.emailAddress,
+              signatureCompany: account.signatureCompany,
+            },
+      ),
+      recipients: queueRecipients,
+      results: queueResults.map((result) => ({
+        id: result.id,
+        decision: result.decision,
+        metadata: result.metadata,
+      })),
+    });
+
     return {
       research: {
         id: research.id,
@@ -469,6 +517,9 @@ export class PrismaFirstContactStore implements FirstContactStore {
       recipientCount,
       queueRecipientCount,
       latestPublishedRunId: latestRun?.id ?? null,
+      latestPublishedRunVersion: latestRun?.qualificationVersion ?? null,
+      queueSourceRunVersion: queueSourceRun?.qualificationVersion ?? null,
+      queueValidation,
       execution: execution === null ? null : toExecution(execution),
     };
   }

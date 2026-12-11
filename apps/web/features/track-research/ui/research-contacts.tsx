@@ -309,20 +309,36 @@ function CompletedContacts({ state }: { state: CompletedState }) {
               <div className="stage05-company-heading">
                 <div>
                   <p className="contact-company">{row.displayName}</p>
-                  <a
-                    className="muted"
-                    href={`https://${row.domain}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {row.domain}
-                  </a>
+                  {/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(row.domain) ? (
+                    <a
+                      className="muted"
+                      href={`https://${row.domain}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {row.domain}
+                    </a>
+                  ) : (
+                    <p className="muted">No official website</p>
+                  )}
                 </div>
                 <span className="hint">
                   {row.usableEmails.length}{' '}
                   {row.usableEmails.length === 1 ? 'email' : 'emails'}
                 </span>
               </div>
+
+              {row.result.contactStatus === 'NO_VERIFIED_CONTACT' && (
+                <p className="muted">
+                  Commercially qualified — no verified commercial contact.
+                </p>
+              )}
+              {row.result.operationalStatus === 'TECHNICAL_FAILURE' && (
+                <p className="muted">
+                  Contact discovery failed; the commercial qualification is
+                  retained.
+                </p>
+              )}
 
               <div>
                 <p className="company-subtitle">Usable email addresses</p>

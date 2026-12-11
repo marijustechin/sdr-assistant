@@ -31,6 +31,7 @@ type RunRow = {
   readonly id: string;
   readonly researchId: string;
   publishedAt: Date | null;
+  readonly qualificationVersion?: string;
 };
 
 type RecipientRow = {
@@ -70,13 +71,20 @@ function contactMetadata(
       companyName: null,
       retained: true,
       exclusionReason: null,
+      validation: { contractVersion: 4, confirmedCount: emails.filter((email) => (email.ownership ?? 'usable') === 'usable').length, unconfirmedCount: 0, maxContacts: 3 },
       emails: emails.map((email) => ({
         value: email.value,
         ownership: email.ownership ?? 'usable',
+        confirmed: (email.ownership ?? 'usable') === 'usable',
+        sourceType: 'first-party',
+        belongsToCompany: 'yes',
+        kind: 'general',
+        quote: 'info@synthetic.test',
+        suitable: true,
         employeeName: null,
         employeePosition: null,
         employeeAssociation: 'unknown',
-        sources: [],
+        sources: [{ origin: 'firecrawl', method: 'page', sourceUrl: 'https://synthetic.test/kontakti', quote: 'info@synthetic.test' }],
       })),
       phones: [],
       addresses: [],
@@ -269,14 +277,25 @@ function createStore(options: StoreOptions = {}) {
               (left.publishedAt?.getTime() ?? 0),
           );
 
-        return published[0] ?? null;
+        return published[0] === undefined
+          ? null
+          : {
+              ...published[0],
+              qualificationVersion:
+                published[0].qualificationVersion ?? 'contact-discovery-v3.1',
+            };
       },
       findUnique: async ({ where }: { where: { id: string } }) => {
         const run = runs.get(where.id);
 
         return run === undefined
           ? null
-          : { id: run.id, publishedAt: run.publishedAt };
+          : {
+              id: run.id,
+              publishedAt: run.publishedAt,
+              qualificationVersion:
+                run.qualificationVersion ?? 'contact-discovery-v3.1',
+            };
       },
     },
     researchFirstContactExecution: {
@@ -642,16 +661,18 @@ describe('deterministic recipient selection', () => {
     expect(selected[1]?.alternativeEmails).toEqual(['info@shared.test']);
   });
 
-  it('keeps one entry per domain and skips companies without usable email', () => {
+  it('keeps separate companies from shared catalogue domains and skips no-email rows', () => {
     const selected = selectRecipients([
       accepted({
         index: 0,
         domain: 'duplicate.test',
+        companyName: 'First Company',
         emails: [{ value: 'info@duplicate.test' }],
       }),
       accepted({
         index: 1,
         domain: 'duplicate.test',
+        companyName: 'Second Company',
         emails: [{ value: 'sales@duplicate.test' }],
       }),
       accepted({
@@ -661,8 +682,62 @@ describe('deterministic recipient selection', () => {
       }),
     ]);
 
+    expect(selected).toHaveLength(2);
+    expect(selected.map((item) => item.primaryEmail)).toEqual([
+      'info@duplicate.test',
+      'sales@duplicate.test',
+    ]);
+    expect(new Set(selected.map((item) => item.domain)).size).toBe(2);
+    expect(selected[0]?.domain).toBe('duplicate.test');
+    expect(selected[1]?.domain).not.toBe('duplicate.test');
+  });
+
+  it('does not select the same result twice or reuse the same primary email', () => {
+    const duplicateResult = accepted({
+      index: 0,
+      domain: 'one.test',
+      emails: [{ value: 'info@shared.test' }],
+    });
+    const selected = selectRecipients([
+      duplicateResult,
+      duplicateResult,
+      accepted({
+        index: 1,
+        domain: 'two.test',
+        emails: [
+          { value: 'info@shared.test' },
+          { value: 'sales@two.test' },
+        ],
+      }),
+    ]);
+
+    expect(selected).toHaveLength(2);
+    expect(selected[0]?.primaryEmail).toBe('info@shared.test');
+    expect(selected[1]?.primaryEmail).toBe('sales@two.test');
+    expect(selected[1]?.alternativeEmails).toEqual(['info@shared.test']);
+  });
+
+  it('excludes the current sender own company from a catalogue or direct row', () => {
+    const selected = selectRecipients(
+      [
+        accepted({
+          index: 0,
+          domain: 'premiumtimberhub.eu',
+          companyName: 'Premium Timber Hub / Alfasis',
+          emails: [{ value: 'sales@premiumtimberhub.eu' }],
+        }),
+        accepted({
+          index: 1,
+          domain: 'other.test',
+          companyName: 'Other Company',
+          emails: [{ value: 'info@other.test' }],
+        }),
+      ],
+      { domains: ['premiumtimberhub.eu'], names: ['premium timber hub'] },
+    );
+
     expect(selected).toHaveLength(1);
-    expect(selected[0]?.primaryEmail).toBe('info@duplicate.test');
+    expect(selected[0]?.primaryEmail).toBe('info@other.test');
   });
 });
 
@@ -708,6 +783,7 @@ describe('recipient queue preparation', () => {
     expect(queue.publication).toEqual({
       runId: 'run-1',
       publishedAt: PUBLISHED_AT.toISOString(),
+      qualificationVersion: 'contact-discovery-v3.1',
     });
     expect(queue.prepared).toBe(true);
     expect(queue.totals).toEqual({
@@ -748,6 +824,47 @@ describe('recipient queue preparation', () => {
     expect(
       new Set([...recipients.values()].map((row) => row.primaryEmail)).size,
     ).toBe(recipients.size);
+  });
+
+  it('does not replace the queue from an unvalidated publication', async () => {
+    const store = serviceFor(baseOptions());
+
+    await store.service.prepareRecipientQueue('research-1');
+    const before = [...store.recipients.values()].map((row) => ({
+      sourceRunId: row.sourceRunId,
+      primaryEmail: row.primaryEmail,
+    }));
+    const createManyBefore = store.calls.createMany;
+
+    store.runs.set('run-2', {
+      id: 'run-2',
+      researchId: 'research-1',
+      publishedAt: new Date('2026-11-27T11:00:00.000Z'),
+      qualificationVersion: 'contact-discovery-v2',
+    });
+    store.runs.get('run-1')!.publishedAt = null;
+    store.results.set(
+      'result-10',
+      accepted({
+        index: 0,
+        domain: 'alpha.test',
+        emails: [{ value: 'info@alpha.test' }],
+        runId: 'run-2',
+      }),
+    );
+
+    await store.service.prepareRecipientQueue('research-1');
+
+    expect(store.settings.get('research-1')?.recipientQueueSourceRunId).toBe(
+      'run-1',
+    );
+    expect(store.calls.createMany).toBe(createManyBefore);
+    expect(
+      [...store.recipients.values()].map((row) => ({
+        sourceRunId: row.sourceRunId,
+        primaryEmail: row.primaryEmail,
+      })),
+    ).toEqual(before);
   });
 
   it('replaces the prepared set when a newer publication exists', async () => {

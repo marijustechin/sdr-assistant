@@ -39,6 +39,30 @@ describe('first-contact lifecycle', () => {
     expect(state.readiness.blockingReasons).toEqual(['EXECUTION_ACTIVE']);
   });
 
+  it('blocks a queue whose source run is no longer the latest publication', async () => {
+    const harness = createHarness();
+    seedLaunchable(harness);
+    harness.store.researches.get('research-1')!.publishedRunId = 'run-2';
+
+    await expect(startNow(harness)).rejects.toBeInstanceOf(ConflictException);
+    expect(
+      harness.store.executions.get('research-1') ?? null,
+    ).toBeNull();
+  });
+
+  it('blocks a paused execution from resuming after a newer publication', async () => {
+    const harness = createHarness();
+    seedLaunchable(harness);
+    await startNow(harness);
+    await harness.service.pause('research-1');
+
+    harness.store.researches.get('research-1')!.publishedRunId = 'run-2';
+
+    await expect(harness.service.resume('research-1')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+  });
+
   it('persists a scheduled start and waits for its instant, including after a restart', async () => {
     const harness = createHarness();
     seedLaunchable(harness);

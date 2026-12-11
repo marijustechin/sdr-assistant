@@ -94,14 +94,19 @@ const DTO = {
   productId: 'p-1',
 };
 
+const stageAutomation = {
+  afterResearchCompleted: vi.fn(async () => undefined),
+};
+
 function createService(prisma: ReturnType<typeof fakePrisma>) {
-  return new ResearchService(prisma as never);
+  return new ResearchService(prisma as never, stageAutomation as never);
 }
 
 beforeEach(() => {
   mocks.writeJsonFile.mockClear();
   mocks.resolveFileName.mockClear();
   mocks.executeResearch.mockReset();
+  stageAutomation.afterResearchCompleted.mockClear();
 });
 
 describe('ResearchService.start', () => {
@@ -153,6 +158,10 @@ describe('ResearchService.start', () => {
     expect(final).toBeDefined();
     expect(final?.data.rawResponse).toEqual(COMPLETED_RESPONSE);
     expect(final?.data.searchCount).toBe(1);
+    expect(final?.data.stage).toBe('05-contact-discovery-pending');
+    expect(stageAutomation.afterResearchCompleted).toHaveBeenCalledWith(
+      'job-1',
+    );
     expect(final?.data.result).toMatchObject({
       schemaVersion: 2,
       completedThrough: '01-llm-research',

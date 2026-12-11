@@ -140,6 +140,27 @@ describe('Stage 05 contacts browser model', () => {
     expect(stage05ReasonLabel('COUNTRY_MISMATCH')).toContain('target-country');
   });
 
+  it('labels the SDR-016 exclusion reasons for the user', () => {
+    expect(stage05ReasonLabel('OWN_COMPANY')).toBe(
+      'Own company (assigned sender domain)',
+    );
+    expect(stage05ReasonLabel('WEBSITE_UNAVAILABLE')).toBe(
+      'Company website unavailable',
+    );
+    expect(stage05ReasonLabel('IRRELEVANT_BUSINESS')).toBe(
+      'Commercial activity outside the researched category',
+    );
+    expect(stage05ReasonLabel('INSUFFICIENT_EVIDENCE')).toBe(
+      'Insufficient commercial evidence',
+    );
+    expect(stage05ReasonLabel('PROCESSING_FAILED')).toBe(
+      'Processing failed technically',
+    );
+    expect(stage05ReasonLabel('DUPLICATE_COMPANY')).toBe(
+      'Duplicate of another qualified company',
+    );
+  });
+
   it('searches results beyond the first 100-row API page', () => {
     const many = Array.from({ length: 150 }, (_, index) => {
       const domain = `company-${index}.co`;

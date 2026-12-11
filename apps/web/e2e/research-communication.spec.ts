@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const API_URL = 'http://127.0.0.1:4100';
+const API_URL = 'http://127.0.0.1:4200';
 
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_URL}/__reset`);

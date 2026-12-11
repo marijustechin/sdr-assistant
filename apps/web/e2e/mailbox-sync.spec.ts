@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 
-const API_URL = 'http://127.0.0.1:4100';
+const API_URL = 'http://127.0.0.1:4200';
 
 const ACCOUNT = {
   name: 'Outreach mailbox',

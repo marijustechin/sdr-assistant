@@ -372,6 +372,15 @@ export class InMemoryFirstContactStore implements FirstContactStore {
     );
     const queueSourceRunId = settings?.queueSourceRunId ?? null;
 
+    const queueRecipients =
+      queueSourceRunId === null
+        ? []
+        : recipients.filter((row) => row.sourceRunId === queueSourceRunId);
+    const queueValidated =
+      queueSourceRunId !== null &&
+      research.publishedRunId === queueSourceRunId &&
+      queueRecipients.length > 0;
+
     return {
       research: {
         id: research.id,
@@ -392,12 +401,22 @@ export class InMemoryFirstContactStore implements FirstContactStore {
         ({ content: _content, ...metadata }) => metadata,
       ),
       recipientCount: recipients.length,
-      queueRecipientCount:
-        queueSourceRunId === null
-          ? 0
-          : recipients.filter((row) => row.sourceRunId === queueSourceRunId)
-              .length,
+      queueRecipientCount: queueRecipients.length,
       latestPublishedRunId: research.publishedRunId,
+      latestPublishedRunVersion:
+        research.publishedRunId === null ? null : 'contact-discovery-v3.1',
+      queueSourceRunVersion:
+        queueSourceRunId === null ? null : 'contact-discovery-v3.1',
+      queueValidation: {
+        validated: queueValidated,
+        reason: queueValidated
+          ? null
+          : queueSourceRunId === null
+            ? 'QUEUE_NOT_PREPARED'
+            : research.publishedRunId !== queueSourceRunId
+              ? 'QUEUE_STALE'
+              : 'QUEUE_EMPTY',
+      },
       execution: this.executionFor(researchId),
     };
   }

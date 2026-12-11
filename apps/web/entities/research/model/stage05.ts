@@ -82,6 +82,17 @@ export const stage05ResultSchema = z
         contactDiscovery: contactDiscoverySchema.optional(),
       })
       .passthrough(),
+    commercialStatus: z
+      .enum(['QUALIFIED', 'NOT_QUALIFIED', 'UNVERIFIED'])
+      .optional(),
+    contactStatus: z
+      .enum(['VERIFIED_CONTACT', 'NO_VERIFIED_CONTACT', 'NOT_EVALUATED'])
+      .optional(),
+    operationalStatus: z
+      .enum(['COMPLETED', 'TECHNICAL_FAILURE', 'SKIPPED'])
+      .optional(),
+    communicationReady: z.boolean().optional(),
+    communicationBlockers: z.array(z.string()).optional(),
   })
   .passthrough();
 

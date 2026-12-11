@@ -56,6 +56,23 @@ import type {
   StartFirstContactInput,
 } from './first-contact.types.js';
 
+function queueBlockedMessage(reason: string | null): string {
+  switch (reason) {
+    case 'QUEUE_STALE':
+      return 'The prepared queue does not belong to the latest published qualification run.';
+    case 'QUEUE_SOURCE_UNVALIDATED':
+      return 'The published qualification run was not validated for communication.';
+    case 'QUEUE_RECIPIENT_UNVALIDATED':
+      return 'The prepared queue contains a recipient that is not a validated HIGH company contact.';
+    case 'QUEUE_RECIPIENT_OWN_COMPANY':
+      return 'The prepared queue contains the sender own company after the account assignment changed.';
+    case 'QUEUE_EMPTY':
+      return 'The prepared queue is empty.';
+    default:
+      return 'The prepared queue is not validated for communication.';
+  }
+}
+
 /**
  * Durable first-contact execution core.
  *
@@ -245,6 +262,13 @@ export class FirstContactService {
   /** Resumes a paused execution without losing its remaining interval. */
   async resume(researchId: string): Promise<FirstContactStateView> {
     const execution = await this.requireExecution(researchId);
+    const context = await this.store.loadLaunchContext(researchId);
+
+    if (!context.queueValidation.validated) {
+      throw new ConflictException(
+        queueBlockedMessage(context.queueValidation.reason),
+      );
+    }
 
     if (execution.status !== 'PAUSED') {
       throw new ConflictException('Only a paused execution can be resumed.');
@@ -373,6 +397,15 @@ export class FirstContactService {
         const execution = context.execution;
 
         if (execution === null || !isExecutionDue(execution, now)) continue;
+
+        if (!context.queueValidation.validated) {
+          this.logger.warn(
+            `First-contact execution ${execution.id} skipped: ${queueBlockedMessage(
+              context.queueValidation.reason,
+            )}`,
+          );
+          continue;
+        }
 
         const leaseToken = randomUUID();
         const leaseMs =
@@ -544,6 +577,12 @@ export class FirstContactService {
       );
     }
 
+    if (!context.queueValidation.validated) {
+      throw new ConflictException(
+        queueBlockedMessage(context.queueValidation.reason),
+      );
+    }
+
     if (!isPolicyConfiguredFor(this.policy, context.research.id)) {
       throw new ConflictException(
         'No approved jurisdiction-specific sending policy is configured, so first contact cannot start.',
@@ -602,6 +641,15 @@ export class FirstContactService {
       context.queueRecipientCount !== context.recipientCount
     ) {
       reasons.push(FIRST_CONTACT_FAILURE.QUEUE_NOT_PREPARED);
+    }
+
+    if (
+      !context.queueValidation.validated &&
+      context.queueValidation.reason !== null &&
+      context.queueValidation.reason !== FIRST_CONTACT_FAILURE.QUEUE_NOT_PREPARED &&
+      !reasons.includes(context.queueValidation.reason)
+    ) {
+      reasons.push(context.queueValidation.reason);
     }
 
     if (!isPolicyConfiguredFor(this.policy, context.research.id)) {

@@ -10,6 +10,10 @@ import countries from 'i18n-iso-countries';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { ResearchStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  ContactDiscoveryAutomationService,
+  STAGE05_PENDING_STAGE,
+} from '../contact-discovery/contact-discovery.automation.js';
 import { CreateResearchDto } from './dto/create-research.dto.js';
 import { resolveFileName, timestampForFileName, writeJsonFile } from './lib.js';
 import {
@@ -69,7 +73,10 @@ function asJson(value: unknown): Prisma.InputJsonValue {
 export class ResearchService implements OnModuleInit {
   private readonly logger = new Logger(ResearchService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly contactDiscoveryAutomation: ContactDiscoveryAutomationService,
+  ) {}
 
   /**
    * A run started by a previous API process cannot be adopted by this one: its
@@ -262,8 +269,20 @@ export class ResearchService implements OnModuleInit {
           searchCount: result.stats.searchCount,
           error: null,
           lastHeartbeatAt: finishedAt,
+          // The marker is written atomically with the result. It is the durable
+          // obligation the Contact Discovery V3 automation clears only after the
+          // discovery run row exists.
+          stage: STAGE05_PENDING_STAGE,
         },
       });
+
+      try {
+        await this.contactDiscoveryAutomation.afterResearchCompleted(jobId);
+      } catch (error) {
+        this.logger.warn(
+          `Automatic contact discovery was not started: ${toSafeErrorMessage(error)}`,
+        );
+      }
 
       try {
         await writeJsonFile(

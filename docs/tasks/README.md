@@ -63,6 +63,9 @@ Rules:
 | SDR-013 | Research V2 Methodology Approval and Legacy Research Isolation | DONE / HUMAN_APPROVED | [SDR-013-research-methodology-and-legacy-research-isolation.md](SDR-013-research-methodology-and-legacy-research-isolation.md) |
 | SDR-014 | Module structure and dependency cleanup | DONE / HUMAN_APPROVED | [SDR-014-module-structure-and-dependency-cleanup.md](SDR-014-module-structure-and-dependency-cleanup.md) |
 | SDR-015 | Research persistence, progress and results UI | DONE / HUMAN_APPROVED | [SDR-015-research-persistence-progress-and-results.md](SDR-015-research-persistence-progress-and-results.md) |
+| SDR-016 | Lead Qualification V2 — Research V2 integration | DONE / HUMAN_APPROVED | [SDR-016-lead-qualification-v2.md](SDR-016-lead-qualification-v2.md) |
+| SDR-017 | Contact Discovery V2 — evidence-based attribution and queue validation | SUPERSEDED | [SDR-017-contact-discovery-v2.md](SDR-017-contact-discovery-v2.md) |
+| SDR-018 | Contact Discovery V3 — simple source-backed contact discovery | DONE / HUMAN_APPROVED | [SDR-018-contact-discovery-v3.md](SDR-018-contact-discovery-v3.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -1105,7 +1108,7 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   now yields **81** candidates (6 exact / 62 category / 13 unknown) after the `Candidate`
   header correction. Proof: API build PASS, **601** API tests passed (7 skipped),
   `verify:web` **283** tests plus typecheck/lint/format PASS, and Playwright **80/80**
-  passed in 3.0 minutes; the whole canonical command exited 0. The SDR-012.3 contract was
+  passed in 3.3 minutes; the whole canonical command exited 0. The SDR-012.3 contract was
   checked: zero-alternative rows omit the disclosure, so the authorized narrow E2E
   assertion correction now verifies that the empty block and its text are absent.
   The additive migration was then applied to the local DEV database after a preflight and
@@ -1121,3 +1124,137 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   `DONE / HUMAN_APPROVED`; the closure commit and push are recorded in the completion
   report. Evidence:
   [SDR-015 §7.4–§7.6](SDR-015-research-persistence-progress-and-results.md#74-alternative-contacts-contract-review-and-final-proof-run).
+
+- 2026-12-10 — **SDR-016 `READY_FOR_HUMAN_REVIEW`**: Lead Qualification V2 is implemented
+  under a narrow Research Freeze exception. Research V2 results are mapped to the existing
+  qualification model, `EXACT_PRODUCT` / `PRODUCT_CATEGORY` are accepted without systematic
+  re-evaluation, `UNKNOWN` candidates receive a bounded verification (evidence pages plus one
+  `deepseek-flash` call with a new Lead Qualification prompt), and Contact Discovery V1 collects
+  contacts. Manual and automatic launches share the canonical key
+  `stage05:contact-discovery-v2:<researchId>`; a conflicting key returns `409`, a completed run
+  is not replaced, and a 60-second sweep recovers a pending marker without a restart. The
+  completion marker is written atomically with the Research result and only V2 results are
+  auto-started. Own-company exclusion uses the assigned sender domain only; no name or domain
+  is hardcoded. The canonical proof passed with exit code 0: API build, **638 API tests**
+  (7 skipped), `verify:web` **284** tests with typecheck/lint/format, and Playwright
+  **80/80** in 3.2 minutes. The real Latvia pilot (65 candidates) was not executed and remains
+  a separately authorized operation. Evidence:
+  [SDR-016 §8](SDR-016-lead-qualification-v2.md#8-verification-result).
+
+- 2026-12-10 — **SDR-016 `DONE / HUMAN_APPROVED`**: the owner accepted the technical
+  verification and the experimental Latvia pilot and authorized closure. The pilot run
+  `cmxhdva510000goswyzhi3211` for research `cmxg6qs4p0000sgsw57fqdnw1` is preserved as the
+  immutable comparison baseline: 65 / 59 / 6 / 0, matrix 4-1 / 52-2 / 3-3, 3 ×
+  `EMAIL_NOT_FOUND` + 3 × `INSUFFICIENT_EVIDENCE`, and the recorded LLM/fetch/Exa usage.
+  Closure confirms the technical integration and pilot evidence only; it does **not** confirm
+  the pilot contacts as suitable for communication. Publication/supersession flags may change
+  under the existing mechanism; result rows, decisions, metadata and usage are read-only.
+  Evidence: [SDR-016 §10](SDR-016-lead-qualification-v2.md#10-pilot-baseline-and-closure-2026-12-10).
+
+- 2026-12-10 — **SDR-017 `READY_FOR_HUMAN_REVIEW`**: Contact Discovery V2 separates
+  commercial qualification from communication readiness, derives three axes without a
+  migration, establishes official-site identity independently of the Research URL, attributes
+  contacts by verifiable evidence (catalogue operator, other company, free-mail MEDIUM,
+  group domain, unsuitable mailbox), adds bounded `deepseek-flash` adjudication, and blocks
+  legacy/stale/unvalidated queues at preparation, start, resume and scheduler processing.
+  The new version is `contact-discovery-v2.1` with key
+  `stage05:contact-discovery-v2.1:<researchId>`; SDR-016 runs remain readable and untouched.
+  Canonical proof exit code 0: API build, **673 API tests** (7 skipped), `verify:web`
+  **284** tests with typecheck/lint/format, Playwright **80/80** in 3.3 minutes. The real
+  Latvia re-pilot and the audited 100 % attribution check remain separately authorized.
+  Evidence: [SDR-017 §9](SDR-017-contact-discovery-v2.md#9-verification-result).
+
+- 2026-12-10 — **SDR-017 real Latvia re-pilot executed** (run
+  `cmxhj9nlo0000t8swkrtb71by`, 54.039 s, 65 / 61 / 4 / 0). The SDR-016 baseline results and
+  usage are unchanged; its publication flags were superseded under the existing mechanism.
+  The old 59-recipient queue is blocked (`QUEUE_SOURCE_UNVALIDATED` before, `QUEUE_STALE`
+  after) and was not replaced; no e-mail or first-contact execution occurred. The pilot found
+  a queue-eligible Harvia dealer free-mail false positive, an adjudication ownership
+  staleness affecting 13 companies / 15 contacts (11 of them with no actual primary),
+  over-strict site identity causing false losses, and a VMS UNKNOWN verification empty
+  answer. SDR-017 was later superseded by Contact Discovery V3 (2026-12-11); autonomous
+  communication is not recommended for its historical results. Evidence:
+  [SDR-017 §12](SDR-017-contact-discovery-v2.md#12-real-latvia-re-pilot-2026-12-10-authorized-execution-note).
+
+- 2026-12-11 — **SDR-017 `SUPERSEDED`; SDR-018 `READY_FOR_HUMAN_REVIEW`**: the
+  Contact Discovery V2.1 realization is archived as a replaced, not accepted,
+  solution. The new Contact Discovery V3 module is built on the simple
+  15-company experiment methodology: Firecrawl site/contact pages, an optional
+  Exa supplement, one bounded DeepSeek Flash call (plus at most one follow-up
+  when there are no contacts or ownership is uncertain), and programmatic
+  grounding of every email, source URL and quote. The LLM makes the semantic
+  attribution; catalogue contacts are not rejected merely for being catalogue
+  contacts, and unconfirmed addresses are stored but never send-eligible.
+  `EXACT_PRODUCT` / `PRODUCT_CATEGORY` are trusted except for clear,
+  evidence-based mismatches; provider failures remain technical failures.
+  Telephone numbers, addresses, registration and VAT codes are deliberately not
+  collected. The existing `lead_qualification_runs` / `lead_qualification_results`
+  tables and the Contacts UI are reused because `research_recipients.sourceRunId`
+  and `sourceResultId` are provenance strings with no foreign keys; no migration
+  is required and all historical rows/queues remain intact. Communication accepts
+  only `contact-discovery-v3` contract-3 confirmed and grounded contacts, so
+  SDR-016/SDR-017 pilot results cannot be used for new sends. Research V2 was
+  touched only at the post-completion launch hook. No real pilot, live DB
+  migration, production publication, queue preparation or email sending was
+  performed. Canonical proof **PASS, exit code 0**: API build, **54 files / 512
+  API tests**, `verify:web` **35 files / 284 tests**, and Playwright **81/81**
+  in 5.1 minutes. The authorized test-configuration correction moved Playwright
+  to dedicated SDR ports 3200/4200, disabled existing-server reuse, and added a
+  port guard that rejects a port owned by another application; the BigSale
+  container was not stopped. The existing Contacts UI is covered by a V3
+  rendering scenario, and a focused test confirms historical SDR-016/SDR-017
+  runs stay readable but never send-eligible. Evidence:
+  [SDR-018 §8](SDR-018-contact-discovery-v3.md#8-verification-result).
+
+- 2026-12-11 — **SDR-018 acceptance pilot executed (awaiting owner evaluation)**: real V3 run
+  `cmxj0aycd0000xosw58aov7gy` over all 65 saved Latvia candidates: **65 processed / 64 accepted /
+  1 excluded / 0 technical**, 56 companies with contacts, **92 confirmed emails**, 0 unconfirmed;
+  55 queue primaries + 36 alternatives; 241 Firecrawl / 37 Exa / 101 DeepSeek calls; 871,897 prompt +
+  15,047 completion tokens; $1.4544 estimated, under the $4.60/€5 budget; 210 s. VINOKO was the only
+  commercial exclusion; the three controls (Swedbank, Rimi, Microsoft) were all excluded as mismatches.
+  The existing Contacts tab rendered `Contacts 64` with the V3 emails and the single VINOKO exclusion.
+  The existing page prepared the V3 queue (55 recipients), replacing 32 old PREPARED rows; there was no
+  SENT/SKIPPED history or execution for this research, and no email was sent. Findings: Premium Timber
+  Hub / Alfasis (own company) is queue-eligible; AVE Riga is omitted due to the shared timbermarket.eu
+  domain; 12 directory contacts, including 2 Exa-library sources, need human audit. SDR-018 remains
+  `READY_FOR_HUMAN_REVIEW`; pilot evidence:
+  [SDR-018 §10](SDR-018-contact-discovery-v3.md#10-acceptance-pilot--2026-12-11).
+
+- 2026-12-11 — **SDR-018 pilot corrections applied (awaiting owner review)**: the accepted pilot
+  findings were fixed inside SDR-018 without a new task or paid rerun. Generic own-company
+  protection now uses the assigned sender domain and signature company; Communication
+  deduplication keys by result identity and unique queue keys (AVE Riga and Danfort Wood are
+  separate); Exa library place pages are not send-eligible (Danfort Wood and AMEKSS become
+  unconfirmed); and an UNKNOWN website mismatch is `INSUFFICIENT_EVIDENCE` rather than proven
+  commercial irrelevance (VINOKO namesake risk). The original pilot files are preserved; the
+  corrected evaluation of stored data is **63 accepted / 2 excluded / 0 technical**, **53
+  companies with a confirmed contact**, **88 confirmed / 4 unconfirmed emails**, **53 queue
+  recipients / 35 alternatives**. The original pilot run remains contract 3, its derived queue
+  was cleared and its source marker reset; future corrected runs use contact-discovery-v3.1 with contract 4. Canonical proof
+  **PASS, exit code 0**: API build, **54 files / 518 tests**, `verify:web` **35 files / 284 tests**,
+  Playwright **81/81** in 3.1 minutes. Evidence:
+  [SDR-018 §11](SDR-018-contact-discovery-v3.md#11-pilot-corrections--2026-12-11).
+
+- 2026-12-11 — **SDR-018 V3.1 reprocessing run executed (awaiting owner review)**: raw Firecrawl/Exa/DeepSeek
+  responses were not persisted, so a full provider replay without paid calls is impossible. The stored
+  derived result rows were nevertheless reprocessed through the normal V3.1 start/execute/validate/publish
+  lifecycle with no paid call: run `cmxj63ill0000osswcr475jmx`, version `contact-discovery-v3.1`, contract 4,
+  **65 processed / 63 accepted / 2 excluded / 0 technical**, **53 companies with confirmed contacts**,
+  **88 confirmed / 4 unconfirmed emails**, **53 queue recipients / 35 alternatives**. The queue was prepared
+  only through the normal endpoint. Contacts UI showed **Contacts 63** with two exclusions; Communication
+  showed **53** recipients with AVE Riga present and Premium Timber Hub / Alfasis, Danfort Wood and AMEKSS
+  absent; readiness had only `COMMUNICATION_NOT_CONFIGURED` and no execution/send. A live account-signature
+  change added `QUEUE_RECIPIENT_OWN_COMPANY` and was restored, proving dynamic own-company protection after
+  Contact Discovery. Canonical proof **PASS, exit code 0**: API **54 files / 520 tests**, web **35 files /
+  284 tests**, Playwright **81/81** in 3.6 minutes. Evidence:
+  [SDR-018 §12](SDR-018-contact-discovery-v3.md#12-v31-reprocessing-run--2026-12-11).
+
+- 2026-12-11 — **SDR-018 accepted `DONE / HUMAN_APPROVED`.** Research V2 and Contact Discovery
+  V3.1 are approved realizations; future work returns only for concrete defects found in practical
+  use. Known limitations are preserved in [SDR-018 §13](SDR-018-contact-discovery-v3.md#13-closure--done--human_approved-2026-12-11):
+  the V3.1 run was reprocessed from derived V3 result rows, not full provider responses; Mato Sauna's
+  Latvia commercial activity and Stora Enso's contact suitability for the specific product still need
+  verification before real sending; Contact Discovery acceptance is not permission to start sending;
+  VINOKO remains unverified; directory contacts need human review; V3.1 publication is local DEV only.
+  The owner authorized documentation cleanup, commit and push. No additional paid call, email send,
+  first-contact execution, Research change or production publication was performed.
