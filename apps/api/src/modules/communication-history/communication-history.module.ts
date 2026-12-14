@@ -7,22 +7,27 @@ import { CommunicationHistoryIndexService } from './communication-history.index.
 import { CommunicationHistoryService } from './communication-history.service.js';
 import { CommunicationHistorySemanticService } from './communication-history.semantic.service.js';
 import {
+  CommunicationReplyService,
+  COMMUNICATION_REPLY_PROCESSOR,
+} from './communication-reply.service.js';
+import { COMMUNICATION_REPLY_STORE } from './communication-reply.store.js';
+import {
   SEMANTIC_CHAT,
   SEMANTIC_CONTENT_CIPHER,
 } from './communication-history.semantic.service.js';
 import { SEMANTIC_STORE } from './communication-history.semantic.store.js';
 import { COMMUNICATION_HISTORY_STORE } from './communication-history.store.js';
 import { PrismaCommunicationHistoryStore } from './prisma-communication-history.store.js';
+import { PrismaCommunicationReplyStore } from './prisma-communication-reply.store.js';
 import { PrismaCommunicationSemanticStore } from './prisma-communication-semantic.store.js';
 import { COMMUNICATION_HISTORY_INDEX } from './communication-history.index.service.js';
 
 /**
- * Derived, research-independent communication history and the explicit
- * semantic previous-contact service.
+ * Derived, research-independent communication history, the explicit
+ * previous-contact semantic service and the automatic linked-reply processor.
  *
- * No controller is registered and no scheduler/sync hook invokes the semantic
- * service. SDR-012 must call it explicitly after its own freshness/safeguards
- * checks; live semantic processing requires separate activation.
+ * Mailbox synchronization calls the reply processor after every successful run.
+ * No controller and no additional scheduler are registered here.
  */
 @Module({
   imports: [PrismaModule],
@@ -38,6 +43,16 @@ import { COMMUNICATION_HISTORY_INDEX } from './communication-history.index.servi
       useExisting: CommunicationHistoryIndexService,
     },
     CommunicationHistoryService,
+    PrismaCommunicationReplyStore,
+    {
+      provide: COMMUNICATION_REPLY_STORE,
+      useExisting: PrismaCommunicationReplyStore,
+    },
+    CommunicationReplyService,
+    {
+      provide: COMMUNICATION_REPLY_PROCESSOR,
+      useExisting: CommunicationReplyService,
+    },
     PrismaCommunicationSemanticStore,
     {
       provide: SEMANTIC_STORE,
@@ -57,6 +72,8 @@ import { COMMUNICATION_HISTORY_INDEX } from './communication-history.index.servi
     CommunicationHistoryService,
     CommunicationHistoryIndexService,
     CommunicationHistorySemanticService,
+    CommunicationReplyService,
+    COMMUNICATION_REPLY_PROCESSOR,
     COMMUNICATION_HISTORY_INDEX,
   ],
 })

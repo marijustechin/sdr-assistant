@@ -125,12 +125,60 @@ export const firstContactReadinessSchema = z.object({
   blockingReasons: z.array(z.string()),
 });
 
+export const communicationReplyCategorySchema = z.enum([
+  'INTERESTED',
+  'QUESTION',
+  'NEGATIVE',
+  'AUTO_REPLY',
+  'OPT_OUT',
+  'OTHER',
+]);
+
+export const communicationReplyStatusSchema = z.enum([
+  'PENDING',
+  'ASSESSED',
+  'FAILED',
+]);
+
+export const communicationReplyItemSchema = z.object({
+  id: z.string(),
+  category: communicationReplyCategorySchema.nullable(),
+  summary: z.string().nullable(),
+  optOut: z.boolean(),
+  status: communicationReplyStatusSchema,
+  failureCode: z.string().nullable(),
+  companyName: z.string(),
+  companyDomain: z.string(),
+  fromAddress: z.string(),
+  subject: z.string(),
+  receivedAt: z.string().nullable(),
+});
+
+export const communicationReplySummarySchema = z.object({
+  total: z.number().int().min(0),
+  repliedCompanies: z.number().int().min(0),
+  interested: z.number().int().min(0),
+  questions: z.number().int().min(0),
+  negative: z.number().int().min(0),
+  autoReplies: z.number().int().min(0),
+  optOuts: z.number().int().min(0),
+  other: z.number().int().min(0),
+  pending: z.number().int().min(0),
+  failed: z.number().int().min(0),
+});
+
+export const communicationRepliesSchema = z.object({
+  summary: communicationReplySummarySchema,
+  items: z.array(communicationReplyItemSchema),
+});
+
 export const firstContactStateSchema = z.object({
   execution: firstContactExecutionSchema.nullable(),
   counts: firstContactCountsSchema,
   readiness: firstContactReadinessSchema,
   suppressionCount: z.number().int().min(0),
   coverage: mailboxCoverageSchema.nullable(),
+  replies: communicationRepliesSchema,
 });
 
 export const suppressionScopeSchema = z.enum(['EMAIL', 'DOMAIN']);
@@ -170,6 +218,19 @@ export type CoverageSnapshot = z.infer<typeof coverageSnapshotSchema>;
 export type FirstContactExecution = z.infer<typeof firstContactExecutionSchema>;
 export type FirstContactReadiness = z.infer<typeof firstContactReadinessSchema>;
 export type FirstContactState = z.infer<typeof firstContactStateSchema>;
+export type CommunicationReplyCategory = z.infer<
+  typeof communicationReplyCategorySchema
+>;
+export type CommunicationReplyStatus = z.infer<
+  typeof communicationReplyStatusSchema
+>;
+export type CommunicationReplyItem = z.infer<
+  typeof communicationReplyItemSchema
+>;
+export type CommunicationReplySummary = z.infer<
+  typeof communicationReplySummarySchema
+>;
+export type CommunicationReplies = z.infer<typeof communicationRepliesSchema>;
 export type SuppressionScope = z.infer<typeof suppressionScopeSchema>;
 export type SuppressionReason = z.infer<typeof suppressionReasonSchema>;
 export type FirstContactSuppression = z.infer<

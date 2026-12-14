@@ -1119,6 +1119,9 @@ const firstContactExecutions = new Map();
 const firstContactReadinessOverrides = new Map();
 const firstContactCoverageOverrides = new Map();
 const firstContactNewerPublications = new Map();
+const firstContactReplyOverrides = new Map();
+const recipientCheckStates = new Map();
+let recipientCheckSequence = 0;
 const suppressions = [];
 let suppressionSequence = 0;
 
@@ -1182,6 +1185,86 @@ function recipientQueuePayload(researchId, searchParams) {
     pageSize,
     totalItems: filtered.length,
   };
+}
+
+function completeRecipientCheck(state) {
+  const now = new Date().toISOString();
+  const sourceItems =
+    state.researchId === 'job-profiles' ? recipientQueueItems : [];
+  let previouslyContacted = 0;
+  let otherExcluded = 0;
+  let eligible = 0;
+  let notChecked = 0;
+  const items = sourceItems.map((item, index) => {
+    if (['SENT', 'UNCERTAIN', 'SENDING'].includes(item.status)) {
+      notChecked += 1;
+      return {
+        recipientId: item.id,
+        category: 'NOT_CHECKED',
+        decision: null,
+        skipReason: null,
+      };
+    }
+
+    if (index === 1) {
+      previouslyContacted += 1;
+      return {
+        recipientId: item.id,
+        category: 'PREVIOUSLY_CONTACTED',
+        decision: 'SAME_SUBJECT',
+        skipReason: 'PREVIOUSLY_CONTACTED',
+      };
+    }
+
+    if (index === 2) {
+      otherExcluded += 1;
+      return {
+        recipientId: item.id,
+        category: 'OTHER_EXCLUDED',
+        decision: 'SUPPRESSED',
+        skipReason: 'SUPPRESSED',
+      };
+    }
+
+    eligible += 1;
+    return {
+      recipientId: item.id,
+      category: 'ELIGIBLE',
+      decision: 'NO_EVIDENCE',
+      skipReason: null,
+    };
+  });
+
+  state.status = 'COMPLETED';
+  state.completedAt = now;
+  state.lastProgressAt = now;
+  state.lastCheckedAt = now;
+  state.processedCount = state.totalCount;
+  state.summary = {
+    prepared: state.totalCount,
+    checked: state.totalCount - notChecked,
+    previouslyContacted,
+    otherExcluded,
+    eligible,
+    notChecked,
+  };
+  state.items = items;
+  return state;
+}
+
+function advanceRecipientCheck(researchId) {
+  const state = recipientCheckStates.get(researchId);
+
+  if (state === undefined || state.status !== 'RUNNING') return state ?? null;
+
+  state.processedCount = Math.min(state.totalCount, state.processedCount + 1);
+  state.lastProgressAt = new Date().toISOString();
+
+  if (state.processedCount >= state.totalCount) {
+    completeRecipientCheck(state);
+  }
+
+  return state;
 }
 
 function firstContactCounts(researchId) {
@@ -1286,6 +1369,25 @@ function firstContactState(researchId) {
     suppressionCount: suppressions.length,
     coverage:
       firstContactCoverageOverrides.get(researchId) ?? firstContactCoverage(),
+    replies: firstContactReplyOverrides.get(researchId) ?? emptyReplies(),
+  };
+}
+
+function emptyReplies() {
+  return {
+    summary: {
+      total: 0,
+      repliedCompanies: 0,
+      interested: 0,
+      questions: 0,
+      negative: 0,
+      autoReplies: 0,
+      optOuts: 0,
+      other: 0,
+      pending: 0,
+      failed: 0,
+    },
+    items: [],
   };
 }
 
@@ -1507,6 +1609,133 @@ function completeSyntheticCheck(accountId) {
       initialSyncCompleted: true,
     },
   ];
+}
+
+function advanceSyntheticMailboxCheck(accountId) {
+  const state = mailboxSyncStateFor(accountId);
+
+  if (state.status !== 'RUNNING' || !state.running || !state.advance) {
+    return;
+  }
+
+  state.pollCount += 1;
+
+  if (state.pollCount === 1) {
+    state.lastRunImported = 6;
+    state.totals = { total: 6, inbound: 2, outbound: 4 };
+  } else {
+    completeSyntheticCheck(accountId);
+  }
+}
+
+function startSyntheticMailboxCheck(accountId) {
+  const state = mailboxSyncStateFor(accountId);
+
+  if (state.running) {
+    return { status: 'ALREADY_RUNNING', startedAt: new Date().toISOString() };
+  }
+
+  const now = new Date().toISOString();
+  state.status = 'RUNNING';
+  state.running = true;
+  state.advance = true;
+  state.pollCount = 0;
+  state.lastRunImported = 0;
+  state.lastAttemptAt = now;
+  state.nextScheduledAt = null;
+  state.due = false;
+  state.failureCode = null;
+
+  return { status: 'STARTED', startedAt: now };
+}
+
+function communicationOverviewPayload() {
+  const metrics = new Map([
+    [
+      'job-many',
+      {
+        emailsSent: 10,
+        repliedCompanies: 1,
+        interestedCompanies: 1,
+        communicationStarted: true,
+      },
+    ],
+    [
+      'job-profiles',
+      {
+        emailsSent: 2,
+        repliedCompanies: 0,
+        interestedCompanies: 0,
+        communicationStarted: true,
+      },
+    ],
+  ]);
+  const jobs = Object.values(STATIC_JOBS).filter(
+    (job) => job.id !== 'job-stage05-v3',
+  );
+  const researches = jobs.map((job) => ({
+    researchId: job.id,
+    ...(metrics.get(job.id) ?? {
+      emailsSent: 0,
+      repliedCompanies: 0,
+      interestedCompanies: 0,
+      communicationStarted: false,
+    }),
+  }));
+
+  const enabledAccounts = [...emailAccounts.values()].filter(
+    (account) => account.enabled,
+  );
+  const mailboxes = enabledAccounts.map((account) => {
+    advanceSyntheticMailboxCheck(account.id);
+    const state = mailboxSyncStateFor(account.id);
+
+    return {
+      emailAccountId: account.id,
+      emailAddress: account.emailAddress,
+      status: state.status,
+      running: state.running,
+      lastSuccessAt: state.lastSuccessAt,
+      failureCode: state.failureCode,
+    };
+  });
+  const successTimes = mailboxes
+    .map((mailbox) => mailbox.lastSuccessAt)
+    .filter((value) => value !== null);
+  const lastCheckAt =
+    successTimes.length === 0
+      ? null
+      : successTimes.reduce((latest, value) =>
+          Date.parse(value) > Date.parse(latest) ? value : latest,
+        );
+  const allCheckedAt =
+    mailboxes.length > 0 && successTimes.length === mailboxes.length
+      ? successTimes.reduce((earliest, value) =>
+          Date.parse(value) < Date.parse(earliest) ? value : earliest,
+        )
+      : null;
+
+  return {
+    summary: {
+      emailsSent: researches.reduce(
+        (total, research) => total + research.emailsSent,
+        0,
+      ),
+      repliedCompanies: researches.reduce(
+        (total, research) => total + research.repliedCompanies,
+        0,
+      ),
+      interestedCompanies: researches.reduce(
+        (total, research) => total + research.interestedCompanies,
+        0,
+      ),
+    },
+    researches,
+    mailboxes,
+    lastCheckAt,
+    allCheckedAt,
+    checkTimesDiffer: new Set(successTimes).size > 1,
+  };
 }
 
 /**
@@ -1871,6 +2100,9 @@ function reset() {
   firstContactReadinessOverrides.clear();
   firstContactCoverageOverrides.clear();
   firstContactNewerPublications.clear();
+  firstContactReplyOverrides.clear();
+  recipientCheckStates.clear();
+  recipientCheckSequence = 0;
   suppressions.length = 0;
   suppressionSequence = 0;
   recipientQueueItems = structuredClone(INITIAL_RECIPIENT_QUEUE_ITEMS);
@@ -2104,18 +2336,7 @@ const server = createServer(async (request, response) => {
       return notFound(response, 'Email account not found');
     }
 
-    const state = mailboxSyncStateFor(id);
-
-    if (state.status === 'RUNNING' && state.running && state.advance) {
-      state.pollCount += 1;
-
-      if (state.pollCount === 1) {
-        state.lastRunImported = 6;
-        state.totals = { total: 6, inbound: 2, outbound: 4 };
-      } else {
-        completeSyntheticCheck(id);
-      }
-    }
+    advanceSyntheticMailboxCheck(id);
 
     return send(response, 200, mailboxSyncPayload(id));
   }
@@ -2138,9 +2359,9 @@ const server = createServer(async (request, response) => {
       });
     }
 
-    const state = mailboxSyncStateFor(id);
+    const started = startSyntheticMailboxCheck(id);
 
-    if (state.running) {
+    if (started.status === 'ALREADY_RUNNING') {
       return send(response, 409, {
         statusCode: 409,
         message: 'Mailbox synchronization is already running.',
@@ -2148,18 +2369,10 @@ const server = createServer(async (request, response) => {
       });
     }
 
-    const now = new Date().toISOString();
-    state.status = 'RUNNING';
-    state.running = true;
-    state.advance = true;
-    state.pollCount = 0;
-    state.lastRunImported = 0;
-    state.lastAttemptAt = now;
-    state.nextScheduledAt = null;
-    state.due = false;
-    state.failureCode = null;
-
-    return send(response, 202, { status: 'STARTED', startedAt: now });
+    return send(response, 202, {
+      status: 'STARTED',
+      startedAt: started.startedAt,
+    });
   }
 
   if (method === 'POST' && path === '/email-accounts') {
@@ -2643,6 +2856,59 @@ const server = createServer(async (request, response) => {
     return send(response, 200, firstContactState(researchId));
   }
 
+  const recipientCheckMatch =
+    /^\/research\/([^/]+)\/first-contact\/check-recipients$/.exec(path);
+
+  if (recipientCheckMatch !== null && method === 'GET') {
+    const researchId = decodeURIComponent(recipientCheckMatch[1]);
+    const state = advanceRecipientCheck(researchId);
+
+    return send(response, 200, { check: state ?? null });
+  }
+
+  if (recipientCheckMatch !== null && method === 'POST') {
+    const researchId = decodeURIComponent(recipientCheckMatch[1]);
+    const now = new Date().toISOString();
+    const totalCount =
+      researchId === 'job-profiles' ? recipientQueueItems.length : 0;
+    const state = {
+      id: `recipient-check-${(recipientCheckSequence += 1)}`,
+      researchId,
+      status: 'RUNNING',
+      startedAt: now,
+      completedAt: null,
+      lastProgressAt: now,
+      processedCount: 0,
+      totalCount,
+      stale: false,
+      lastCheckedAt: null,
+      failureCode: null,
+      summary: null,
+      items: [],
+    };
+
+    if (totalCount === 0) completeRecipientCheck(state);
+
+    recipientCheckStates.set(researchId, state);
+
+    return send(response, 202, { check: state });
+  }
+
+  if (method === 'POST' && path === '/__recipient-check') {
+    const body = await readBody(request);
+    const researchId = String(body.researchId ?? 'job-profiles');
+
+    if (body.check === null) {
+      recipientCheckStates.delete(researchId);
+    } else if (body.check !== undefined) {
+      recipientCheckStates.set(researchId, body.check);
+    }
+
+    return send(response, 200, {
+      check: recipientCheckStates.get(researchId) ?? null,
+    });
+  }
+
   const firstContactMatch = /^\/research\/([^/]+)\/first-contact$/.exec(path);
 
   if (firstContactMatch !== null && method === 'GET') {
@@ -2686,6 +2952,14 @@ const server = createServer(async (request, response) => {
       }
     }
 
+    if (body.replies !== undefined) {
+      if (body.replies === null) {
+        firstContactReplyOverrides.delete(researchId);
+      } else {
+        firstContactReplyOverrides.set(researchId, body.replies);
+      }
+    }
+
     if (Array.isArray(body.queueStatuses)) {
       for (const change of body.queueStatuses) {
         const item = recipientQueueItems.find(
@@ -2702,6 +2976,27 @@ const server = createServer(async (request, response) => {
     }
 
     return send(response, 200, firstContactState(researchId));
+  }
+
+  if (method === 'GET' && path === '/communication/overview') {
+    return send(response, 200, communicationOverviewPayload());
+  }
+
+  if (method === 'POST' && path === '/communication/check-mailboxes') {
+    const startedAt = new Date().toISOString();
+    const accounts = [...emailAccounts.values()]
+      .filter((account) => account.enabled)
+      .map((account) => {
+        const started = startSyntheticMailboxCheck(account.id);
+
+        return {
+          emailAccountId: account.id,
+          emailAddress: account.emailAddress,
+          status: started.status === 'STARTED' ? 'STARTED' : 'ALREADY_RUNNING',
+        };
+      });
+
+    return send(response, 202, { startedAt, accounts });
   }
 
   if (path === '/communication-suppressions') {

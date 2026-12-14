@@ -11,11 +11,19 @@ import {
   collectKnownIdentities,
   detectOptOut,
   isCompleteBody,
+  sanitizeReplyText,
   sanitizeSemanticText,
   SEMANTIC_MAX_MESSAGE_CHARS,
   SEMANTIC_MAX_OFFER_CHARS,
   SEMANTIC_MAX_TOTAL_CHARS,
 } from './communication-history.sanitize.js';
+import {
+  classifyReply,
+  REPLY_CONTRACT_VERSION,
+  REPLY_MODEL,
+  REPLY_PROMPT_VERSION,
+} from './communication-reply.classifier.js';
+import type { ReplyAssessment } from './communication-reply.types.js';
 import {
   SEMANTIC_STORE,
   type CommunicationSemanticStore,
@@ -636,6 +644,115 @@ export class CommunicationHistorySemanticService {
       diagnostics: [{ code: input.code, message: input.message }],
       fingerprint: input.fingerprint,
     });
+  }
+
+  /**
+   * Interprets one linked inbound reply. The body is decrypted and cleaned
+   * here; the caller only supplies the association context. A deterministic
+   * multilingual opt-out check runs before the model and is returned even when
+   * the model fails, so a clear refusal is never lost to a provider error.
+   */
+  async assessReply(input: {
+    readonly researchId: string;
+    readonly messageId: string;
+    readonly companyName: string;
+    readonly productName: string;
+    readonly outboundSubject: string | null;
+  }): Promise<ReplyAssessment> {
+    const context = await this.store.loadResearchContext(input.researchId);
+    const messages = await this.store.loadMessages([input.messageId]);
+    const message = messages[0];
+
+    if (context === null || message === undefined) {
+      return {
+        ok: false,
+        failureCode: 'SOURCE_MESSAGE_UNAVAILABLE',
+        deterministicOptOut: false,
+        optOutReasonCodes: [],
+        fromAddress: message?.fromAddress ?? null,
+      };
+    }
+
+    if (
+      message.direction !== 'INBOUND' ||
+      !isCompleteBody(message) ||
+      message.bodyCiphertext === null
+    ) {
+      return {
+        ok: false,
+        failureCode: 'REPLY_BODY_UNAVAILABLE',
+        deterministicOptOut: false,
+        optOutReasonCodes: [],
+        fromAddress: message.fromAddress,
+      };
+    }
+
+    let body: string;
+
+    try {
+      body = this.cipher.decrypt(message.bodyCiphertext);
+    } catch {
+      return {
+        ok: false,
+        failureCode: 'REPLY_BODY_UNAVAILABLE',
+        deterministicOptOut: false,
+        optOutReasonCodes: [],
+        fromAddress: message.fromAddress,
+      };
+    }
+
+    const knownIdentities = collectKnownIdentities(context, [message]);
+    const sanitized = sanitizeReplyText(body, knownIdentities);
+
+    if (sanitized.text === '' || sanitized.truncated) {
+      return {
+        ok: false,
+        failureCode:
+          sanitized.text === '' ? 'EMPTY_REPLY' : 'REPLY_BODY_TRUNCATED',
+        deterministicOptOut: false,
+        optOutReasonCodes: [],
+        fromAddress: message.fromAddress,
+      };
+    }
+
+    const deterministic = detectOptOut([
+      { id: message.id, body: sanitized.text },
+    ]);
+    const result = await classifyReply(this.chat, {
+      companyName: input.companyName,
+      productName: input.productName,
+      outboundSubject: input.outboundSubject,
+      replySubject: message.subject,
+      body: sanitized.text,
+      knownIdentities,
+    });
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        failureCode: result.failureCode,
+        deterministicOptOut: deterministic.detected,
+        optOutReasonCodes: deterministic.reasonCodes,
+        fromAddress: message.fromAddress,
+      };
+    }
+
+    return {
+      ok: true,
+      category: result.category,
+      summary: result.summary,
+      optOut: result.optOut || deterministic.detected,
+      optOutScope:
+        result.optOut && result.optOutScope === 'DOMAIN'
+          ? 'DOMAIN'
+          : 'EMAIL',
+      fromAddress: message.fromAddress,
+      model: REPLY_MODEL,
+      promptVersion: REPLY_PROMPT_VERSION,
+      contractVersion: REPLY_CONTRACT_VERSION,
+      deterministicOptOut: deterministic.detected,
+      optOutReasonCodes: deterministic.reasonCodes,
+    };
   }
 }
 

@@ -10,6 +10,7 @@
  */
 
 import type { CommunicationHistoryContract } from '../communication-history/communication-history.types.js';
+import type { CommunicationReplyView } from '../communication-history/communication-reply.types.js';
 
 export type FirstContactStatus =
   | 'SCHEDULED'
@@ -133,10 +134,15 @@ export type FirstContactDecision =
   | 'SAME_SUBJECT'
   | 'SIMILAR_SUBJECT'
   | 'DIFFERENT_SUBJECT'
+  | 'SAME_PRODUCT'
+  | 'DIFFERENT_PRODUCT'
   | 'UNCERTAIN'
   | 'INVALID'
   | 'INBOUND_ONLY'
   | 'SUPPRESSED';
+
+/** How the known prior products compare with the current research product. */
+export type PriorProductComparison = 'SAME' | 'DIFFERENT' | 'UNKNOWN';
 
 export type SuppressionScope = 'EMAIL' | 'DOMAIN';
 
@@ -281,6 +287,7 @@ export type LaunchContext = {
     readonly id: string;
     readonly status: ResearchStatusValue;
     readonly country: string;
+    readonly productId: string;
   };
   readonly settings: ResearchCommunicationSettingsSnapshot | null;
   readonly account: EmailAccountSnapshot | null;
@@ -418,6 +425,7 @@ export type FirstContactStateView = {
   readonly readiness: FirstContactReadiness;
   readonly suppressionCount: number;
   readonly coverage: MailboxCoverage | null;
+  readonly replies: CommunicationReplyView;
 };
 
 /** One preloaded contract used by the whole eligibility batch. */

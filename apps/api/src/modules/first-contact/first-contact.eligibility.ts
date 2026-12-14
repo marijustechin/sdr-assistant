@@ -6,6 +6,7 @@ import type {
 
 import type {
   FirstContactDecision,
+  PriorProductComparison,
   RecipientSkipReason,
   SemanticAssessmentView,
 } from './first-contact.types.js';
@@ -27,6 +28,27 @@ function skipped(
   return { status: 'SKIPPED', decision, skipReason };
 }
 
+export const SAME_PRODUCT_OUTCOME: EligibilityOutcome = {
+  status: 'SKIPPED',
+  decision: 'SAME_PRODUCT',
+  skipReason: 'PREVIOUSLY_CONTACTED',
+};
+
+/**
+ * SAME wins when any prior product equals the current one: a company contacted
+ * for this product must not be contacted again even if another research also
+ * used a different product. DIFFERENT is returned only when at least one prior
+ * product is known and none matches.
+ */
+export function comparePriorProducts(
+  priorProductIds: readonly string[],
+  currentProductId: string,
+): PriorProductComparison {
+  if (priorProductIds.length === 0) return 'UNKNOWN';
+  if (priorProductIds.includes(currentProductId)) return 'SAME';
+  return 'DIFFERENT';
+}
+
 /**
  * Maps one semantic previous-contact assessment to the accepted first-contact
  * policy. `DIFFERENT_SUBJECT` and `NO_EVIDENCE` are only *potentially* eligible:
@@ -35,6 +57,7 @@ function skipped(
  */
 export function eligibilityFromSemanticAssessment(
   assessment: SemanticAssessmentView,
+  priorProduct: PriorProductComparison = 'UNKNOWN',
 ): EligibilityOutcome {
   if (assessment.optOut) {
     return skipped('SUPPRESSED', 'OPTED_OUT');
@@ -42,6 +65,14 @@ export function eligibilityFromSemanticAssessment(
 
   if (!assessment.optOutCheckComplete) {
     return skipped('INVALID', 'PREVIOUS_CONTACT_UNVERIFIABLE');
+  }
+
+  if (priorProduct === 'SAME') {
+    return SAME_PRODUCT_OUTCOME;
+  }
+
+  if (priorProduct === 'DIFFERENT') {
+    return eligible('DIFFERENT_PRODUCT');
   }
 
   switch (assessment.decision) {

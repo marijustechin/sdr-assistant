@@ -248,6 +248,45 @@ describe('first-contact preflight', () => {
     expect(harness.semantic.calls.every((call) => call.hasContract)).toBe(true);
   });
 
+  it('uses known product identity before semantic subject similarity', async () => {
+    const harness = createHarness();
+    seedLaunchable(harness);
+    harness.history.contract = historyContract([
+      { domain: 'alpha.test', outboundMessageIds: ['m1'] },
+      { domain: 'beta.test', outboundMessageIds: ['m2'] },
+    ]);
+    harness.history.priorProducts.set('alpha.test', ['test-product']);
+    harness.history.priorProducts.set('beta.test', ['other-product']);
+    harness.semantic.decisions.set(
+      'alpha.test',
+      semanticDecision('DIFFERENT_SUBJECT'),
+    );
+    harness.semantic.decisions.set(
+      'beta.test',
+      semanticDecision('SAME_SUBJECT'),
+    );
+
+    await startNow(harness);
+    await harness.service.tick();
+
+    const recipients = harness.store.recipientsFor('research-1');
+    const alpha = recipients.find((row) => row.domain === 'alpha.test');
+    const beta = recipients.find((row) => row.domain === 'beta.test');
+
+    expect(alpha?.status).toBe('SKIPPED');
+    expect(alpha?.decision).toBe('SAME_PRODUCT');
+    expect(alpha?.skipReason).toBe('PREVIOUSLY_CONTACTED');
+
+    expect(beta?.status).toBe('ELIGIBLE');
+    expect(beta?.decision).toBe('DIFFERENT_PRODUCT');
+    expect(beta?.skipReason).toBeNull();
+
+    // Same product is decided deterministically; only the different-product
+    // recipient needs the semantic opt-out/completeness check.
+    expect(harness.semantic.calls).toHaveLength(1);
+    expect(harness.semantic.calls[0]?.companyDomain).toBe('beta.test');
+  });
+
   it('persists an opt-out at the exact sender address and skips the company', async () => {
     const harness = createHarness();
     seedLaunchable(harness, {

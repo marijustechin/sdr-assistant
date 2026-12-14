@@ -5,6 +5,7 @@ import { fetchEmailAccounts } from '@/entities/email-account';
 import {
   fetchFirstContactState,
   fetchFirstContactSuppressions,
+  fetchRecipientCheckState,
   fetchResearch,
   fetchResearchAttachments,
   fetchResearchCommunication,
@@ -64,6 +65,7 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
     attachmentsResult,
     queueResult,
     firstContactResult,
+    recipientCheckResult,
     suppressionsResult,
   ] = await Promise.all([
     fetchResearchCommunication(research.id),
@@ -71,6 +73,7 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
     fetchResearchAttachments(research.id),
     prepareResearchRecipientQueue(research.id),
     fetchFirstContactState(research.id),
+    fetchRecipientCheckState(research.id),
     fetchFirstContactSuppressions(),
   ]);
   const communicationError = communicationResult.ok
@@ -114,6 +117,13 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
     ? suppressionsResult.data
     : [];
 
+  const recipientCheck = recipientCheckResult.ok
+    ? recipientCheckResult.data.check
+    : null;
+  const recipientCheckError = recipientCheckResult.ok
+    ? null
+    : recipientCheckResult.message;
+
   return (
     <main>
       <p className="breadcrumb">
@@ -129,6 +139,8 @@ export async function ResearchPage({ jobId }: ResearchPageProps) {
         attachments={attachments}
         recipientQueue={recipientQueue}
         firstContact={firstContact}
+        recipientCheck={recipientCheck}
+        recipientCheckError={recipientCheckError}
         suppressions={suppressions}
       />
     </main>

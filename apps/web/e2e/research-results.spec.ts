@@ -2,6 +2,23 @@ import { expect, test } from '@playwright/test';
 
 const API_URL = 'http://127.0.0.1:4200';
 
+const ACCOUNT = {
+  name: 'Outreach mailbox',
+  senderName: 'Sales Team',
+  emailAddress: 'sales@example.test',
+  enabled: true,
+  smtpHost: 'smtp.example.test',
+  smtpPort: 587,
+  smtpSecurity: 'STARTTLS',
+  smtpUsername: 'smtp-user',
+  smtpPassword: 'synthetic-smtp-secret',
+  imapHost: 'imap.example.test',
+  imapPort: 993,
+  imapSecurity: 'TLS',
+  imapUsername: 'imap-user',
+  imapPassword: 'synthetic-imap-secret',
+};
+
 test.beforeEach(async ({ request }) => {
   await request.post(`${API_URL}/__reset`);
 });
@@ -54,6 +71,48 @@ test('lists researches with status, result availability and honest counts', asyn
     path: testInfo.outputPath('sdr-007-research-list-desktop.png'),
     fullPage: true,
   });
+});
+
+test('shows communication results across researches and per row', async ({
+  page,
+}) => {
+  await page.goto('/researches');
+
+  await expect(
+    page.getByRole('heading', { name: 'Communication', exact: true }),
+  ).toBeVisible();
+  await expect(page.locator('.contact-totals dd')).toHaveText(['12', '1', '1']);
+
+  const rows = page.locator('.research-list-item');
+  await expect(rows.filter({ hasText: 'Netherlands' })).toContainText(
+    'Sent 10 · Replied 1 · Interested 1',
+  );
+  await expect(rows.filter({ hasText: 'Germany' })).toContainText(
+    'Sent 2 · Replied 0 · Interested 0',
+  );
+  await expect(rows.filter({ hasText: 'Hungary' }).first()).toContainText(
+    'Communication not started',
+  );
+});
+
+test('checks all mailboxes and shows completed check result', async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`${API_URL}/email-accounts`, {
+    data: ACCOUNT,
+  });
+  expect(created.ok()).toBe(true);
+
+  await page.goto('/researches');
+  const button = page.getByRole('button', { name: 'Check all mailboxes' });
+  await expect(button).toBeEnabled();
+  await button.click();
+
+  await expect(
+    page.getByRole('button', { name: 'Check all mailboxes' }),
+  ).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByText(/All mailboxes last checked:/)).toBeVisible();
 });
 
 test('searches, filters and sorts the research list locally', async ({

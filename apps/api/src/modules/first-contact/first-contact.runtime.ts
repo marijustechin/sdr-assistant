@@ -15,9 +15,11 @@ import type {
 } from '../outreach-email/outreach-email.types.js';
 
 import {
+  comparePriorProducts,
   companyForDomain,
   eligibilityForInboundOnly,
   eligibilityFromSemanticAssessment,
+  SAME_PRODUCT_OUTCOME,
   type EligibilityOutcome,
 } from './first-contact.eligibility.js';
 import type {
@@ -176,8 +178,13 @@ export function buildCoverageSnapshot(input: {
  * exact sender address. It never infers a domain-wide refusal. A semantic
  * classification can add such an entry but can never remove one.
  */
+export type OptOutSuppressionDeps = Pick<
+  FirstContactDeps,
+  'history' | 'store' | 'logger'
+>;
+
 export async function persistOptOutSuppressions(
-  deps: FirstContactDeps,
+  deps: OptOutSuppressionDeps,
   assessment: SemanticAssessmentView,
   fallbackAddress?: string,
 ): Promise<void> {
@@ -261,6 +268,7 @@ export async function reassessRecipient(
   input: {
     readonly researchId: string;
     readonly recipient: RecipientRecord;
+    readonly productId: string;
   },
 ): Promise<Reassessment> {
   const addresses = recipientAddresses(input.recipient);
@@ -270,18 +278,40 @@ export async function reassessRecipient(
     addresses,
     domain,
   });
+  const priorProducts = await deps.history.getPriorProducts({
+    addresses,
+    domain,
+  });
+  const priorProduct = comparePriorProducts(
+    priorProducts,
+    input.productId,
+  );
 
   const company: PreviousContactCompany | undefined = companyForDomain(
     contract,
     domain,
   );
 
+  if (priorProduct === 'SAME') {
+    return { outcome: SAME_PRODUCT_OUTCOME, evidence };
+  }
+
   if (
     company === undefined ||
     (!company.previousOutbound.identified &&
       !company.associatedInbound.identified)
   ) {
-    return { outcome: noEvidenceOrUnverifiable(evidence), evidence };
+    return {
+      outcome:
+        priorProduct === 'DIFFERENT'
+          ? {
+              status: 'ELIGIBLE',
+              decision: 'DIFFERENT_PRODUCT',
+              skipReason: null,
+            }
+          : noEvidenceOrUnverifiable(evidence),
+      evidence,
+    };
   }
 
   const assessment = await deps.semantic.assess({
@@ -302,7 +332,7 @@ export async function reassessRecipient(
 
   if (company.previousOutbound.identified) {
     return {
-      outcome: eligibilityFromSemanticAssessment(assessment),
+      outcome: eligibilityFromSemanticAssessment(assessment, priorProduct),
       evidence,
     };
   }

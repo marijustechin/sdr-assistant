@@ -365,6 +365,7 @@ export async function runFirstContactSend(
         const reassessed = await reassessRecipient(deps, {
           researchId: execution.researchId,
           recipient,
+          productId: context.research.productId,
         });
 
         if (reassessed.outcome.status !== 'ELIGIBLE') {

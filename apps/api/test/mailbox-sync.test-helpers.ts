@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 import type { CommunicationHistoryIndexPort } from '../src/modules/communication-history/communication-history.index.service.js';
+import type { CommunicationReplyProcessor } from '../src/modules/communication-history/communication-reply.service.js';
 import { MailboxContentCipher } from '../src/modules/platform/crypto/mailbox-content-cipher.js';
 import { imapFingerprint } from '../src/modules/mailbox-sync/mailbox-account.js';
 import { MailboxSyncError } from '../src/modules/mailbox-sync/mailbox-sync.errors.js';
@@ -790,6 +791,7 @@ export function syncService(
   readers: FakeMailboxReaderFactory,
   options: MailboxSyncOptions = testOptions(),
   historyIndex?: CommunicationHistoryIndexPort,
+  replyProcessor?: CommunicationReplyProcessor,
 ): MailboxSyncService {
   return new MailboxSyncService(
     persistence,
@@ -797,5 +799,6 @@ export function syncService(
     testCipher(),
     options,
     historyIndex,
+    replyProcessor,
   );
 }

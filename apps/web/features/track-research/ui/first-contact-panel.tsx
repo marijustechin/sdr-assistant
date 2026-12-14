@@ -36,9 +36,7 @@ import {
   isFirstContactActive,
   isFirstContactTerminal,
   parseStartFormInput,
-  pendingRecipients,
   stateBlockingReasons,
-  totalRecipients,
 } from '../model/first-contact';
 
 const INITIAL_START_STATE: StartFirstContactResult = { status: 'idle' };
@@ -106,28 +104,14 @@ export function FirstContactPanel({
   const terminal =
     execution !== null && isFirstContactTerminal(execution.status);
   const blockers = stateBlockingReasons(firstContactState);
-  const total = totalRecipients(firstContactState.counts);
-  const pending = pendingRecipients(firstContactState.counts);
   const estimated = estimatedCompletion(execution, firstContactState.counts);
   const failure = executionFailureLabel(execution?.failureCode ?? null);
   const account = firstContactState.readiness.account;
   const coverage = firstContactState.coverage;
   const snapshot = execution?.coverageSnapshot ?? null;
 
-  return (
-    <section className="card">
-      <div className="card-header">
-        <div>
-          <h2>First contact</h2>
-          <p className="muted">
-            One initial email per company, sent at the configured interval.
-          </p>
-        </div>
-        {execution !== null && (
-          <FirstContactStatusBadge status={execution.status} />
-        )}
-      </div>
-
+  const readinessDetails = (
+    <>
       <dl className="first-contact-facts">
         <div>
           <dt>Assigned email account</dt>
@@ -173,6 +157,34 @@ export function FirstContactPanel({
         </div>
       </dl>
 
+      <p className="hint">
+        Only synchronized mailboxes are checked. A company contacted elsewhere
+        or before the synchronized history is not detected; use the global
+        suppression list for known exceptions.
+      </p>
+
+      <p className="hint">
+        Sent means the mail server accepted the message; confirmed delivery is
+        not available. Uncertain is not success: the message may or may not have
+        been delivered and is never retried automatically.
+      </p>
+    </>
+  );
+
+  return (
+    <section className="card">
+      <div className="card-header">
+        <div>
+          <h2>First contact</h2>
+          <p className="muted">
+            One initial email per company, sent at the configured interval.
+          </p>
+        </div>
+        {execution !== null && (
+          <FirstContactStatusBadge status={execution.status} />
+        )}
+      </div>
+
       {blockers.length > 0 && (
         <div className="mt-4">
           <p className="hint">Blocking readiness conditions</p>
@@ -184,11 +196,14 @@ export function FirstContactPanel({
         </div>
       )}
 
-      <p className="hint">
-        Only synchronized mailboxes are checked. A company contacted elsewhere
-        or before the synchronized history is not detected; use the global
-        suppression list for known exceptions.
-      </p>
+      {execution === null ? (
+        readinessDetails
+      ) : (
+        <details className="stage05-details mt-4">
+          <summary>Readiness and technical details</summary>
+          {readinessDetails}
+        </details>
+      )}
 
       {execution !== null && (
         <div className="mt-4 border-t border-border pt-4">
@@ -230,39 +245,6 @@ export function FirstContactPanel({
               {failure ?? 'The execution failed.'}
             </p>
           )}
-
-          <dl className="first-contact-counts">
-            <div>
-              <dt>Total</dt>
-              <dd>{total}</dd>
-            </div>
-            <div>
-              <dt>Pending</dt>
-              <dd>{pending}</dd>
-            </div>
-            <div>
-              <dt>Sent</dt>
-              <dd>{firstContactState.counts.SENT}</dd>
-            </div>
-            <div>
-              <dt>Skipped</dt>
-              <dd>{firstContactState.counts.SKIPPED}</dd>
-            </div>
-            <div>
-              <dt>Failed</dt>
-              <dd>{firstContactState.counts.FAILED}</dd>
-            </div>
-            <div>
-              <dt>Uncertain</dt>
-              <dd>{firstContactState.counts.UNCERTAIN}</dd>
-            </div>
-          </dl>
-
-          <p className="hint">
-            Sent means the mail server accepted the message; confirmed delivery
-            is not available. Uncertain is not success: the message may or may
-            not have been delivered and is never retried automatically.
-          </p>
 
           <div className="flex flex-wrap gap-x-8 gap-y-2">
             <p className="hint">

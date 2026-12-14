@@ -246,6 +246,56 @@ export class FirstContactHistoryAdapter implements FirstContactHistoryPort {
     };
   }
 
+  async getPriorProducts(input: {
+    readonly addresses: readonly string[];
+    readonly domain: string;
+  }): Promise<readonly string[]> {
+    const addresses = [
+      ...new Set(
+        input.addresses
+          .map((address) => normalizeAddress(address))
+          .filter((address): address is string => address !== null),
+      ),
+    ];
+    const domains = [
+      ...new Set(
+        [
+          normalizeDomain(input.domain) ?? '',
+          ...addresses.map((address) => domainOf(address) ?? ''),
+        ].filter((domain) => domain !== ''),
+      ),
+    ];
+
+    if (addresses.length === 0 && domains.length === 0) return [];
+
+    const conditions: Prisma.ResearchFirstContactSendWhereInput[] = [];
+
+    if (addresses.length > 0) {
+      conditions.push({ recipientAddress: { in: addresses } });
+    }
+    if (domains.length > 0) {
+      conditions.push({ recipientDomain: { in: domains } });
+    }
+
+    const rows = await this.prisma.researchFirstContactSend.findMany({
+      where: {
+        outcome: { in: ['SENT', 'UNCERTAIN'] },
+        OR: conditions,
+      },
+      select: {
+        execution: {
+          select: {
+            research: { select: { productId: true } },
+          },
+        },
+      },
+    });
+
+    return [
+      ...new Set(rows.map((row) => row.execution.research.productId)),
+    ];
+  }
+
   async indexThread(
     emailAccountId: string,
     threadKey: string,

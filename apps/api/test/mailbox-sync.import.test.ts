@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MailboxMessageRecord } from '../src/modules/mailbox-sync/mailbox-sync.types.js';
+import type { CommunicationReplyProcessor } from '../src/modules/communication-history/communication-reply.service.js';
 import {
   FakeMailboxReader,
   FakeMailboxReaderFactory,
@@ -27,6 +28,7 @@ function messageById(
 function harness(
   folders: ConstructorParameters<typeof FakeMailboxReader>[0],
   options = testOptions(),
+  replyProcessor?: CommunicationReplyProcessor,
 ) {
   const persistence = new InMemoryMailboxPersistence();
   const account = syntheticAccount('account-1');
@@ -34,7 +36,13 @@ function harness(
   const reader = new FakeMailboxReader(folders);
   const readers = new FakeMailboxReaderFactory();
   readers.add(account.id, reader);
-  const service = syncService(persistence, readers, options);
+  const service = syncService(
+    persistence,
+    readers,
+    options,
+    undefined,
+    replyProcessor,
+  );
 
   return { persistence, account, reader, readers, service };
 }
@@ -359,6 +367,73 @@ describe('mailbox initial and incremental import', () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]?.source).toBe('SMTP_SEND');
     expect(messages[0]?.subject).toBe('Locally recorded send');
+  });
+});
+
+describe('reply processing after mailbox synchronization', () => {
+  it('processes replies once the account import succeeds', async () => {
+    const processed: string[] = [];
+    const { service } = harness(
+      [
+        fakeFolder('Sent', 'SENT', []),
+        fakeFolder('INBOX', 'INBOX', [
+          fakeMessage({
+            uid: 1,
+            messageId: '<reply@example.test>',
+            subject: 'Re: Initial email',
+            date: RECENT_DATE,
+            text: 'Please unsubscribe me.',
+          }),
+        ]),
+      ],
+      testOptions(),
+      {
+        processAccount: async (accountId) => {
+          processed.push(accountId);
+        },
+      },
+    );
+
+    const outcome = await service.syncAccount('account-1');
+
+    expect(outcome.status).toBe('COMPLETE');
+    expect(processed).toEqual(['account-1']);
+  });
+
+  it('keeps a successful import when reply processing fails', async () => {
+    const { service } = harness(
+      [
+        fakeFolder('Sent', 'SENT', []),
+        fakeFolder('INBOX', 'INBOX', []),
+      ],
+      testOptions(),
+      {
+        processAccount: async () => {
+          throw new Error('provider unavailable');
+        },
+      },
+    );
+
+    const outcome = await service.syncAccount('account-1');
+
+    expect(outcome.status).toBe('COMPLETE');
+  });
+
+  it('starts a manual check for every enabled account', async () => {
+    const persistence = new InMemoryMailboxPersistence();
+    persistence.seedAccount(syntheticAccount('account-1'));
+    persistence.seedAccount(syntheticAccount('account-2'));
+    const service = syncService(
+      persistence,
+      new FakeMailboxReaderFactory(),
+    );
+
+    const result = await service.requestManualSyncAll();
+
+    expect(result.accounts).toEqual([
+      expect.objectContaining({ emailAccountId: 'account-1', status: 'STARTED' }),
+      expect.objectContaining({ emailAccountId: 'account-2', status: 'STARTED' }),
+    ]);
   });
 });
 

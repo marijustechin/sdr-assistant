@@ -30,6 +30,7 @@ vi.mock('../api/unsuppress-company-action', () => ({
 
 import type {
   FirstContactSuppression,
+  RecipientCheck,
   RecipientQueue,
   RecipientQueueItem,
 } from '@/entities/research/client';
@@ -115,6 +116,7 @@ function suppression(
 function renderCommunication(
   initial: RecipientQueueData,
   suppressions: readonly FirstContactSuppression[] = [],
+  check: RecipientCheck | null = null,
 ): void {
   fetchFirstContactSuppressions.mockResolvedValue({
     ok: true,
@@ -125,6 +127,8 @@ function renderCommunication(
       researchId="research-1"
       initial={initial}
       suppressions={suppressions}
+      recipientCheck={check}
+      recipientCheckError={null}
     />,
   );
 }
@@ -192,7 +196,7 @@ describe('ResearchCommunication', () => {
 
     expect(fetchResearchRecipientQueue).not.toHaveBeenCalled();
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Communication' }),
+      screen.getByRole('heading', { level: 2, name: 'Recipient queue' }),
     ).toBeTruthy();
     expect(metricValues()).toEqual(['71', '2', '1']);
     expect(screen.getByText('Alpha Sauna OÜ')).toBeTruthy();
@@ -205,6 +209,52 @@ describe('ResearchCommunication', () => {
     expect(screen.getByText(/not yet eligible or authorized/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /send/i })).toBeNull();
     expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+  });
+
+  it('shows the per-recipient check result and skip reason', () => {
+    renderCommunication(readyQueue(), [], {
+      id: 'check-1',
+      status: 'COMPLETED',
+      startedAt: '2026-12-14T09:00:00.000Z',
+      completedAt: '2026-12-14T09:01:00.000Z',
+      lastProgressAt: '2026-12-14T09:01:00.000Z',
+      processedCount: 2,
+      totalCount: 2,
+      stale: false,
+      lastCheckedAt: '2026-12-14T09:01:00.000Z',
+      failureCode: null,
+      summary: {
+        prepared: 2,
+        checked: 2,
+        previouslyContacted: 1,
+        otherExcluded: 0,
+        eligible: 1,
+        notChecked: 0,
+      },
+      items: [
+        {
+          recipientId: 'recipient-1',
+          category: 'ELIGIBLE',
+          decision: 'NO_EVIDENCE',
+          skipReason: null,
+        },
+        {
+          recipientId: 'recipient-2',
+          category: 'PREVIOUSLY_CONTACTED',
+          decision: 'SAME_SUBJECT',
+          skipReason: 'PREVIOUSLY_CONTACTED',
+        },
+      ],
+    });
+
+    expect(
+      screen.getByText('Recipient check: Eligible — no previous contact found'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Recipient check: Previously contacted for this product — previously contacted about the same product or a sufficiently similar subject',
+      ),
+    ).toBeTruthy();
   });
 
   it('searches through the same-origin read and updates the visible page', async () => {

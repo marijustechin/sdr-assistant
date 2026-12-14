@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 
 import { StartFirstContactDto } from './dto/start-first-contact.dto.js';
+import { FirstContactRecipientCheckService } from './first-contact.recipient-check.service.js';
 import { FirstContactService } from './first-contact.service.js';
 
 /**
@@ -20,7 +21,10 @@ import { FirstContactService } from './first-contact.service.js';
  */
 @Controller('research/:jobId/first-contact')
 export class FirstContactController {
-  constructor(private readonly firstContact: FirstContactService) {}
+  constructor(
+    private readonly firstContact: FirstContactService,
+    private readonly recipientCheck: FirstContactRecipientCheckService,
+  ) {}
 
   @Get()
   getState(@Param('jobId') jobId: string) {
@@ -41,6 +45,17 @@ export class FirstContactController {
       intervalMinutes: dto.intervalMinutes,
       acknowledgeCoverage: dto.acknowledgeCoverage,
     });
+  }
+
+  @Get('check-recipients')
+  getRecipientCheck(@Param('jobId') jobId: string) {
+    return this.recipientCheck.get(jobId);
+  }
+
+  @Post('check-recipients')
+  @HttpCode(202)
+  checkRecipients(@Param('jobId') jobId: string) {
+    return this.recipientCheck.start(jobId);
   }
 
   @Post('pause')

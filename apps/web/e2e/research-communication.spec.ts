@@ -16,7 +16,11 @@ test('shows the automatically prepared recipient queue', async ({
   await communicationTab.click();
 
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Communication' }),
+    page.getByRole('heading', {
+      level: 2,
+      name: 'Recipient queue',
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.getByText('Prepared recipient queue', { exact: true }),

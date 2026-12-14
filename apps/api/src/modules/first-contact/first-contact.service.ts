@@ -7,9 +7,12 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { OutreachMessageBuilder } from '../outreach-email/outreach-message.builder.js';
+import { CommunicationReplyService } from '../communication-history/communication-reply.service.js';
+import { EMPTY_COMMUNICATION_REPLY_VIEW } from '../communication-history/communication-reply.types.js';
 
 import type {
   FirstContactBodyCipher,
@@ -107,6 +110,9 @@ export class FirstContactService {
     @Inject(FIRST_CONTACT_OPTIONS)
     private readonly options: FirstContactOptions,
     builder: OutreachMessageBuilder,
+    @Optional()
+    @Inject(CommunicationReplyService)
+    private readonly replies?: CommunicationReplyService,
   ) {
     this.deps = {
       store: this.store,
@@ -451,10 +457,15 @@ export class FirstContactService {
 
   async getState(researchId: string): Promise<FirstContactStateView> {
     const context = await this.store.loadLaunchContext(researchId);
-    const [counts, suppressions, coverage] = await Promise.all([
+    const [counts, suppressions, coverage, replies] = await Promise.all([
       this.store.countRecipients(researchId),
       this.store.listSuppressions(),
       this.deps.mailbox.getCoverage().catch(() => null),
+      this.replies === undefined
+        ? Promise.resolve(EMPTY_COMMUNICATION_REPLY_VIEW)
+        : this.replies
+            .listForResearch(researchId)
+            .catch(() => EMPTY_COMMUNICATION_REPLY_VIEW),
     ]);
     const execution =
       context.execution === null
@@ -470,6 +481,7 @@ export class FirstContactService {
       readiness: this.buildReadiness(context),
       suppressionCount: suppressions.length,
       coverage,
+      replies,
     };
   }
 

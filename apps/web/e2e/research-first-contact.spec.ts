@@ -89,7 +89,9 @@ test('shows readiness, requires the coverage acknowledgement and starts now', as
   await prepareResearch(request);
   await openCommunication(page);
 
-  await expect(page.getByText('sales@example.test')).toBeVisible();
+  await expect(
+    page.getByText('sales@example.test', { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('Verified', { exact: true })).toBeVisible();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await expect(
@@ -108,7 +110,120 @@ test('shows readiness, requires the coverage acknowledgement and starts now', as
   await expect(page.getByText('First-contact execution started')).toBeVisible();
   await expect(page.getByText('Running', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
-  await expect(page.getByText('Pending')).toBeVisible();
+  await expect(page.getByText('Eligible recipients')).toBeVisible();
+});
+
+test('checks recipients, shows eligibility and never starts an execution', async ({
+  page,
+  request,
+}) => {
+  await prepareResearch(request);
+  await openCommunication(page);
+
+  const check = page.getByRole('button', { name: 'Check recipients' });
+  await expect(check).toBeEnabled();
+  await check.click();
+
+  await expect(page.locator('.communication-overview dd')).toHaveText(
+    ['3', '1', '1', '1', '0', '0', '0'],
+    { timeout: 15_000 },
+  );
+
+  const rows = page.locator('.recipient-queue-row');
+  await expect(
+    rows
+      .filter({ hasText: 'Alpha Sauna OÜ' })
+      .getByText(/Recipient check: Eligible/),
+  ).toBeVisible();
+  await expect(
+    rows
+      .filter({ hasText: 'Beta' })
+      .getByText(/Recipient check: Previously contacted for this product/),
+  ).toBeVisible();
+  await expect(
+    rows
+      .filter({ hasText: 'Gamma' })
+      .getByText(/Recipient check: Other excluded/),
+  ).toBeVisible();
+
+  const state = await request.get(
+    `${API_URL}/research/job-profiles/first-contact`,
+  );
+  expect(state.ok()).toBe(true);
+  const payload: unknown = await state.json();
+  expect(
+    typeof payload === 'object' && payload !== null && 'execution' in payload
+      ? payload.execution
+      : 'missing',
+  ).toBeNull();
+});
+
+test('shows linked reply counts and interpretations in Communication', async ({
+  page,
+  request,
+}) => {
+  await prepareResearch(request);
+  await request.post(`${API_URL}/__first-contact`, {
+    data: {
+      researchId: 'job-profiles',
+      replies: {
+        summary: {
+          total: 1,
+          repliedCompanies: 1,
+          interested: 1,
+          questions: 0,
+          negative: 0,
+          autoReplies: 0,
+          optOuts: 0,
+          other: 0,
+          pending: 0,
+          failed: 0,
+        },
+        items: [
+          {
+            id: 'reply-e2e',
+            category: 'INTERESTED',
+            summary: 'The company asked for a price list.',
+            optOut: false,
+            status: 'ASSESSED',
+            failureCode: null,
+            companyName: 'Alpha Sauna',
+            companyDomain: 'alpha-sauna.test',
+            fromAddress: 'sales@alpha-sauna.test',
+            subject: 'Re: Thermowood cladding',
+            receivedAt: '2026-12-12T09:00:00.000Z',
+          },
+        ],
+      },
+    },
+  });
+
+  await openCommunication(page);
+
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'Replies' }),
+  ).toBeVisible();
+  await expect(page.getByText('Replied companies')).toBeVisible();
+  await expect(page.getByText('Alpha Sauna', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('The company asked for a price list.'),
+  ).toBeVisible();
+});
+
+test('checks the assigned mailbox from Communication overview', async ({
+  page,
+  request,
+}) => {
+  await prepareResearch(request);
+  await openCommunication(page);
+
+  const button = page.getByRole('button', { name: 'Check mailbox now' });
+  await expect(button).toBeEnabled();
+  await button.click();
+
+  await expect(page.getByText(/Last successful check:/)).toBeVisible({
+    timeout: 20_000,
+  });
 });
 
 test('validates the scheduled start and stores a UTC instant', async ({
@@ -200,10 +315,11 @@ test('presents progress, next email and recipient delivery states', async ({
   await openCommunication(page);
 
   await expect(page.getByText('Running', { exact: true })).toBeVisible();
-  await expect(page.locator('.first-contact-counts dd')).toHaveText([
+  await expect(page.locator('.communication-overview dd')).toHaveText([
     '3',
-    '1',
-    '1',
+    '—',
+    '—',
+    '—',
     '1',
     '0',
     '0',
@@ -223,7 +339,7 @@ test('presents progress, next email and recipient delivery states', async ({
   await expect(beta.getByText('Skipped', { exact: true })).toBeVisible();
   await expect(
     beta.getByText(
-      /previously contacted about the same or a sufficiently similar subject/,
+      /previously contacted about the same product or a sufficiently similar subject/,
     ),
   ).toBeVisible();
 });
@@ -257,13 +373,14 @@ test('never presents an uncertain delivery as successful', async ({
   await expect(
     alpha.getByText(/may or may not have been delivered/),
   ).toBeVisible();
-  await expect(page.locator('.first-contact-counts dd')).toHaveText([
+  await expect(page.locator('.communication-overview dd')).toHaveText([
     '3',
-    '2',
+    '—',
+    '—',
+    '—',
     '0',
     '0',
     '0',
-    '1',
   ]);
 });
 

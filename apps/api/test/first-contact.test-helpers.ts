@@ -75,6 +75,7 @@ type ResearchRow = {
   status: ResearchStatusValue;
   country: string;
   publishedRunId: string | null;
+  productId: string;
 };
 
 type SettingsRow = {
@@ -147,8 +148,9 @@ export class InMemoryFirstContactStore implements FirstContactStore {
     status: ResearchStatusValue,
     publishedRunId: string | null = null,
     country = 'Lithuania',
+    productId = 'test-product',
   ): void {
-    this.researches.set(id, { id, status, country, publishedRunId });
+    this.researches.set(id, { id, status, country, publishedRunId, productId });
   }
 
   seedSettings(researchId: string, settings: Partial<SettingsRow>): void {
@@ -386,6 +388,7 @@ export class InMemoryFirstContactStore implements FirstContactStore {
         id: research.id,
         status: research.status,
         country: research.country,
+        productId: research.productId,
       },
       settings:
         settings === null
@@ -983,6 +986,7 @@ export class FakeHistory implements FirstContactHistoryPort {
   contract: CommunicationHistoryContract;
   readonly evidence = new Map<string, RecipientEvidence>();
   readonly orderedEvidence = new Map<string, RecipientEvidence[]>();
+  readonly priorProducts = new Map<string, readonly string[]>();
   readonly senders = new Map<string, string>();
   readonly indexedThreads: Array<{ emailAccountId: string; threadKey: string }> =
     [];
@@ -1020,6 +1024,13 @@ export class FakeHistory implements FirstContactHistoryPort {
     }
 
     return this.evidence.get(input.domain) ?? emptyEvidence();
+  }
+
+  async getPriorProducts(input: {
+    readonly addresses: readonly string[];
+    readonly domain: string;
+  }): Promise<readonly string[]> {
+    return this.priorProducts.get(input.domain) ?? [];
   }
 
   async indexThread(

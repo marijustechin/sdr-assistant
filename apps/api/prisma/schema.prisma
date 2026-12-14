@@ -66,6 +66,8 @@ model Research {
   testEmailSends  ResearchTestEmailSend[]
   semanticAssessments CommunicationSemanticAssessment[]
   firstContactExecution ResearchFirstContactExecution?
+  communicationReplies CommunicationReply[]
+  recipientCheck  ResearchRecipientCheck?
 
   @@map("researches")
 }
@@ -270,6 +272,8 @@ enum FirstContactDecision {
   SAME_SUBJECT
   SIMILAR_SUBJECT
   DIFFERENT_SUBJECT
+  SAME_PRODUCT
+  DIFFERENT_PRODUCT
   UNCERTAIN
   INVALID
   INBOUND_ONLY
@@ -348,11 +352,67 @@ model ResearchRecipient {
   updatedAt          DateTime                @updatedAt
 
   firstContactSends  ResearchFirstContactSend[]
+  recipientCheckItems ResearchRecipientCheckItem[]
 
   @@unique([researchId, domain])
   @@unique([researchId, primaryEmail])
   @@index([researchId, status])
   @@map("research_recipients")
+}
+
+enum RecipientCheckStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum RecipientCheckCategory {
+  ELIGIBLE
+  PREVIOUSLY_CONTACTED
+  OTHER_EXCLUDED
+  NOT_CHECKED
+}
+
+/// Latest read-only recipient eligibility check for one research.
+///
+/// This is intentionally separate from `ResearchRecipient` and
+/// `ResearchFirstContactExecution`: checking recipients never creates an
+/// execution, sends mail or freezes the queue. The stored rows are a snapshot
+/// for the UI and are invalidated when the input fingerprint changes.
+model ResearchRecipientCheck {
+  id                String                @id @default(cuid())
+  researchId        String                @unique
+  research          Research              @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  status            RecipientCheckStatus  @default(RUNNING)
+  startedAt         DateTime
+  completedAt       DateTime?
+  lastProgressAt    DateTime
+  processedCount    Int                   @default(0)
+  totalCount        Int                   @default(0)
+  inputFingerprint  String?
+  failureCode       String?
+  summary           Json?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  items             ResearchRecipientCheckItem[]
+
+  @@map("research_recipient_checks")
+}
+
+model ResearchRecipientCheckItem {
+  id          String                 @id @default(cuid())
+  checkId     String
+  check       ResearchRecipientCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   ResearchRecipient      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  category    RecipientCheckCategory
+  decision    FirstContactDecision?
+  skipReason  RecipientSkipReason?
+  createdAt   DateTime               @default(now())
+
+  @@unique([checkId, recipientId])
+  @@index([recipientId])
+  @@map("research_recipient_check_items")
 }
 
 /// One private attachment of a research's initial email.
@@ -486,6 +546,8 @@ model ResearchFirstContactSend {
   attemptedAt     DateTime
   completedAt     DateTime?
   createdAt       DateTime                      @default(now())
+
+  replies CommunicationReply[]
 
   @@index([recipientId, createdAt])
   @@index([recipientAddress])
@@ -784,12 +846,64 @@ model CommunicationMessage {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  reply CommunicationReply?
+
   @@unique([emailAccountId, identityKey])
   @@index([emailAccountId, receivedAt])
   @@index([emailAccountId, direction, receivedAt])
   @@index([threadKey])
   @@index([rfcMessageId])
   @@map("communication_messages")
+}
+
+enum CommunicationReplyCategory {
+  INTERESTED
+  QUESTION
+  NEGATIVE
+  AUTO_REPLY
+  OPT_OUT
+  OTHER
+}
+
+enum CommunicationReplyStatus {
+  PENDING
+  ASSESSED
+  FAILED
+}
+
+/// One linked inbound reply to an actual first-contact send.
+///
+/// The message, research and send relations are the provenance. The mailbox
+/// message body remains encrypted in `communication_messages`; this table
+/// stores only the bounded category, English summary and safe processing
+/// metadata. `messageId` is unique so one message is never assessed twice.
+model CommunicationReply {
+  id              String                    @id @default(cuid())
+  messageId       String                    @unique
+  message         CommunicationMessage      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  researchId      String
+  research        Research                  @relation(fields: [researchId], references: [id], onDelete: Cascade)
+  sendId          String
+  send            ResearchFirstContactSend  @relation(fields: [sendId], references: [id], onDelete: Cascade)
+  category        CommunicationReplyCategory?
+  summary         String?
+  optOut          Boolean                   @default(false)
+  status          CommunicationReplyStatus  @default(PENDING)
+  failureCode     String?
+  attemptCount    Int                       @default(0)
+  lastAttemptAt   DateTime?
+  model           String?
+  promptVersion   String?
+  contractVersion String?
+  inputFingerprint String
+  processedAt     DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@index([researchId, category])
+  @@index([status, lastAttemptAt])
+  @@index([sendId])
+  @@map("communication_replies")
 }
 
 /// Derived, normalized counterparty projection for one conversation thread.

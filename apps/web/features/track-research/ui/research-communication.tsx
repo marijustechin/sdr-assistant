@@ -6,6 +6,7 @@ import {
   fetchFirstContactSuppressions,
   fetchResearchRecipientQueue,
   type FirstContactSuppression,
+  type RecipientCheck,
   type RecipientQueue,
 } from '@/entities/research/client';
 import { formatDateTime } from '@/shared/lib/format';
@@ -13,6 +14,10 @@ import { toast } from '@/shared/lib/toast';
 
 import { suppressCompanyAction } from '../api/suppress-company-action';
 import { unsuppressCompanyAction } from '../api/unsuppress-company-action';
+import {
+  RECIPIENT_CHECK_CATEGORY_LABELS,
+  recipientCheckItemDetail,
+} from '../model/recipient-check';
 import {
   RECIPIENT_SKIP_REASON_LABELS,
   RECIPIENT_STATUS_HINTS,
@@ -38,6 +43,8 @@ type ResearchCommunicationProps = {
   /** Bumped when the first-contact execution progresses, to refetch the page. */
   readonly refreshToken?: number;
   readonly onSuppressionChanged?: () => void;
+  readonly recipientCheck: RecipientCheck | null;
+  readonly recipientCheckError: string | null;
 };
 
 /**
@@ -54,6 +61,8 @@ export function ResearchCommunication({
   suppressions,
   refreshToken = 0,
   onSuppressionChanged,
+  recipientCheck,
+  recipientCheckError,
 }: ResearchCommunicationProps) {
   const id = useId();
   const [queue, setQueue] = useState<RecipientQueue | null>(
@@ -81,6 +90,13 @@ export function ResearchCommunication({
   // development StrictMode double effect) never issues a redundant read; any
   // real query, page, explicit retry or execution-progress refresh still fetches.
   const lastRequestKey = useRef(`${researchId}::1`);
+  const currentCheck =
+    recipientCheck?.status === 'COMPLETED' && !recipientCheck.stale
+      ? recipientCheck
+      : null;
+  const checkItems = new Map(
+    (currentCheck?.items ?? []).map((item) => [item.recipientId, item]),
+  );
 
   // Re-read the global list when the tab mounts so a suppression created on the
   // global Settings page is reflected even if the server page was reused.
@@ -219,7 +235,7 @@ export function ResearchCommunication({
   if (queue === null) {
     return (
       <section className="card">
-        <h2>Communication</h2>
+        <h2>Recipient queue</h2>
 
         {error === null ? (
           <p role="status">Loading the prepared recipient queue…</p>
@@ -253,7 +269,7 @@ export function ResearchCommunication({
     <section className="card">
       <div className="card-header">
         <div>
-          <h2>Communication</h2>
+          <h2>Recipient queue</h2>
           <p className="muted">Prepared recipient queue</p>
         </div>
 
@@ -268,8 +284,34 @@ export function ResearchCommunication({
       <p className="hint">
         Prepared automatically from the published Stage 05 result. A prepared
         recipient is not yet eligible or authorized: the first-contact panel
-        above decides eligibility and controls any send.
+        above controls any send, while Check recipients in the overview previews
+        eligibility without starting an execution.
       </p>
+
+      {recipientCheckError !== null ? (
+        <p className="hint">
+          Recipient eligibility is unavailable: {recipientCheckError}
+        </p>
+      ) : recipientCheck === null ? (
+        <p className="hint">
+          Recipient eligibility has not been checked yet. Use Check recipients
+          in the overview.
+        </p>
+      ) : recipientCheck.status === 'RUNNING' ? (
+        <p className="hint" role="status" aria-live="polite">
+          Checking recipient eligibility… {recipientCheck.processedCount}/
+          {recipientCheck.totalCount}
+        </p>
+      ) : recipientCheck.stale ? (
+        <p className="field-error" role="alert">
+          The recipient check is stale because the data changed. Run Check
+          recipients again to refresh the per-recipient results.
+        </p>
+      ) : recipientCheck.status === 'FAILED' ? (
+        <p className="field-error" role="alert">
+          The recipient check did not complete. Run Check recipients again.
+        </p>
+      ) : null}
 
       {queue.frozen && (
         <p className="hint">
@@ -373,6 +415,7 @@ export function ResearchCommunication({
                   item,
                 );
                 const removable = suppression.removableDomainSuppression;
+                const checkItem = checkItems.get(item.id);
 
                 return (
                   <li key={item.id} className="contact-row recipient-queue-row">
@@ -453,6 +496,18 @@ export function ResearchCommunication({
                             {RECIPIENT_SKIP_REASON_LABELS[item.skipReason]}.
                           </p>
                         )}
+                      {currentCheck !== null && (
+                        <p className="hint recipient-check-result">
+                          Recipient check:{' '}
+                          {checkItem === undefined
+                            ? 'not checked.'
+                            : `${
+                                RECIPIENT_CHECK_CATEGORY_LABELS[
+                                  checkItem.category
+                                ]
+                              } — ${recipientCheckItemDetail(checkItem)}`}
+                        </p>
+                      )}
                       {RECIPIENT_STATUS_HINTS[item.status] !== undefined && (
                         <p className="hint">
                           {RECIPIENT_STATUS_HINTS[item.status]}

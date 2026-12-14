@@ -40,6 +40,7 @@ import { ImapFirstContactSentCopy } from './first-contact.sent-copy.js';
 import { FirstContactSemanticAdapter } from './first-contact.semantic.adapter.js';
 import { FirstContactService } from './first-contact.service.js';
 import { FirstContactSuppressionController } from './first-contact.suppression.controller.js';
+import { FirstContactRecipientCheckService } from './first-contact.recipient-check.service.js';
 
 /**
  * Backend core and API of autonomous first contact.
@@ -59,6 +60,7 @@ import { FirstContactSuppressionController } from './first-contact.suppression.c
   controllers: [FirstContactController, FirstContactSuppressionController],
   providers: [
     FirstContactService,
+    FirstContactRecipientCheckService,
     FirstContactScheduler,
     PrismaFirstContactStore,
     {

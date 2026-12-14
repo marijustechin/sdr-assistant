@@ -12,6 +12,10 @@ import {
   COMMUNICATION_HISTORY_INDEX,
   type CommunicationHistoryIndexPort,
 } from '../communication-history/communication-history.index.service.js';
+import {
+  COMMUNICATION_REPLY_PROCESSOR,
+  type CommunicationReplyProcessor,
+} from '../communication-history/communication-reply.service.js';
 
 import { imapFingerprint } from './mailbox-account.js';
 import type { MailboxBodyCipher } from '../platform/crypto/mailbox-content-cipher.js';
@@ -97,6 +101,9 @@ export class MailboxSyncService {
     @Optional()
     @Inject(COMMUNICATION_HISTORY_INDEX)
     private readonly historyIndex?: CommunicationHistoryIndexPort,
+    @Optional()
+    @Inject(COMMUNICATION_REPLY_PROCESSOR)
+    private readonly replyProcessor?: CommunicationReplyProcessor,
   ) {}
 
   /** Runs every enabled account sequentially; one failure never stops another. */
@@ -232,6 +239,49 @@ export class MailboxSyncService {
   }
 
   /**
+   * Starts one asynchronous manual check for every enabled account. An
+   * already-running account is reported, not treated as a failure, so one busy
+   * mailbox cannot block the others. The caller polls the mailbox states for
+   * progress; this method never waits for IMAP or reply interpretation.
+   */
+  async requestManualSyncAll(): Promise<{
+    readonly startedAt: string;
+    readonly accounts: readonly {
+      readonly emailAccountId: string;
+      readonly emailAddress: string;
+      readonly status: 'STARTED' | 'ALREADY_RUNNING' | 'FAILED';
+    }[];
+  }> {
+    const accounts = await this.persistence.listEnabledAccounts();
+    const results: {
+      emailAccountId: string;
+      emailAddress: string;
+      status: 'STARTED' | 'ALREADY_RUNNING' | 'FAILED';
+    }[] = [];
+    const startedAt = this.options.now().toISOString();
+
+    for (const account of accounts) {
+      try {
+        await this.requestManualSync(account.id);
+        results.push({
+          emailAccountId: account.id,
+          emailAddress: account.emailAddress,
+          status: 'STARTED',
+        });
+      } catch (error) {
+        results.push({
+          emailAccountId: account.id,
+          emailAddress: account.emailAddress,
+          status:
+            error instanceof ConflictException ? 'ALREADY_RUNNING' : 'FAILED',
+        });
+      }
+    }
+
+    return { startedAt, accounts: results };
+  }
+
+  /**
    * Synchronizes one account. A disabled account is skipped before any IMAP
    * connection. A live lease held by another execution skips the account. Any
    * failure releases this execution's lease and is recorded as a safe code.
@@ -342,6 +392,11 @@ export class MailboxSyncService {
         changedThreadKeys.add(threadKey);
       }
 
+      // Reply linking and interpretation are part of this check, so the account
+      // stays RUNNING until they finish. The processor catches its own errors;
+      // a reply failure never fails the mailbox import.
+      await this.processReplies(account.id);
+
       await this.persistence.completeAccount(
         account.id,
         token,
@@ -429,6 +484,23 @@ export class MailboxSyncService {
     } catch {
       this.logger.warn(
         `Communication history index refresh failed for account ${emailAccountId}.`,
+      );
+    }
+  }
+
+  /**
+   * Automatic reply processing after every successful synchronization. A
+   * reply-processing failure never turns a successful mailbox import into a
+   * failed one; the next synchronization retries the same pending messages.
+   */
+  private async processReplies(emailAccountId: string): Promise<void> {
+    if (this.replyProcessor === undefined) return;
+
+    try {
+      await this.replyProcessor.processAccount(emailAccountId);
+    } catch {
+      this.logger.warn(
+        `Reply processing after mailbox synchronization failed for account ${emailAccountId}.`,
       );
     }
   }

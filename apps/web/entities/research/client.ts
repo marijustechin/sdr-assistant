@@ -8,11 +8,17 @@
 export { fetchResearchStatus, resumeResearch } from './api/research.client';
 export { fetchResearchRecipientQueue } from './api/recipient-queue.client';
 export type { RecipientQueueRequest } from './api/recipient-queue.client';
+export { fetchRecipientCheckClient } from './api/recipient-check.client';
 export {
   fetchFirstContactState,
   fetchFirstContactSuppressions,
 } from './api/first-contact.client';
 export {
+  communicationRepliesSchema,
+  communicationReplyCategorySchema,
+  communicationReplyItemSchema,
+  communicationReplyStatusSchema,
+  communicationReplySummarySchema,
   coverageSnapshotSchema,
   firstContactCountsSchema,
   firstContactExecutionSchema,
@@ -31,6 +37,11 @@ export {
   suppressionScopeSchema,
 } from './model/first-contact';
 export type {
+  CommunicationReplies,
+  CommunicationReplyCategory,
+  CommunicationReplyItem,
+  CommunicationReplyStatus,
+  CommunicationReplySummary,
   CoverageSnapshot,
   FirstContactCounts,
   FirstContactExecution,
@@ -46,6 +57,36 @@ export type {
   SuppressionReason,
   SuppressionScope,
 } from './model/first-contact';
+export {
+  checkAllMailboxesResponseSchema,
+  communicationOverviewMailboxSchema,
+  communicationOverviewResearchSchema,
+  communicationOverviewSchema,
+} from './model/communication-overview';
+export {
+  recipientCheckCategorySchema,
+  recipientCheckDecisionSchema,
+  recipientCheckItemSchema,
+  recipientCheckSchema,
+  recipientCheckStateSchema,
+  recipientCheckStatusSchema,
+  recipientCheckSummarySchema,
+} from './model/recipient-check';
+export type {
+  RecipientCheck,
+  RecipientCheckCategory,
+  RecipientCheckDecision,
+  RecipientCheckItem,
+  RecipientCheckState,
+  RecipientCheckStatus,
+  RecipientCheckSummary,
+} from './model/recipient-check';
+export type {
+  CheckAllMailboxesResponse,
+  CommunicationOverview,
+  CommunicationOverviewMailbox,
+  CommunicationOverviewResearch,
+} from './model/communication-overview';
 export {
   attachmentLimitsSchema,
   removeResearchAttachmentResultSchema,

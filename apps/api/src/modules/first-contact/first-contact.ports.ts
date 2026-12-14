@@ -48,6 +48,15 @@ export interface FirstContactHistoryPort {
      */
     readonly since?: Date;
   }): Promise<RecipientEvidence>;
+  /**
+   * Product ids of previous first-contact sends for the same company. The
+   * caller compares them with the current research product. An empty list means
+   * no known product identity, not "never contacted".
+   */
+  getPriorProducts(input: {
+    readonly addresses: readonly string[];
+    readonly domain: string;
+  }): Promise<readonly string[]>;
   /** Best-effort index refresh after a new local outbound message. */
   indexThread(emailAccountId: string, threadKey: string): Promise<void>;
   /** Sender address of each stored message, used to scope a detected opt-out. */

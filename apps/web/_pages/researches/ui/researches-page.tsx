@@ -1,14 +1,20 @@
 import Link from 'next/link';
 
-import { fetchResearches, toResearchListItem } from '@/entities/research';
+import {
+  fetchCommunicationOverview,
+  fetchResearches,
+  toResearchListItem,
+} from '@/entities/research';
 import { fetchProducts } from '@/lib/products';
 
+import { ResearchesCommunicationSummary } from './communication-summary';
 import { ResearchesExplorer } from './researches-explorer';
 
 export async function ResearchesPage() {
-  const [researchesResult, productsResult] = await Promise.all([
+  const [researchesResult, productsResult, overviewResult] = await Promise.all([
     fetchResearches(),
     fetchProducts(),
+    fetchCommunicationOverview(),
   ]);
 
   const productNames = new Map<string, string>();
@@ -36,6 +42,11 @@ export async function ResearchesPage() {
         </Link>
       </div>
 
+      <ResearchesCommunicationSummary
+        overview={overviewResult.ok ? overviewResult.data : null}
+        error={overviewResult.ok ? null : overviewResult.message}
+      />
+
       <section className="card">
         {!researchesResult.ok ? (
           <>
@@ -58,6 +69,7 @@ export async function ResearchesPage() {
                 productNames.get(research.productId) ?? null,
               ),
             )}
+            communication={overviewResult.ok ? overviewResult.data : null}
           />
         )}
       </section>

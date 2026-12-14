@@ -20,6 +20,8 @@ const LEGAL_ENTITY_TEST =
 
 const SIGNATURE_MARKER =
   /^[_*]*(?:--|—|–|best|kind|warm)\s*regards\b|^[_*]*regards\b|^[_*]*(?:pagarbiai|su pagarba|ar cieņu|ar cieņa|mit freundlichen grüßen|freundliche grüße|pozdrawiam|z poważaniem|lugupidamisega|parimate soovidega|med venlig hilsen|cordialement|salutations|sincerely|yours faithfully|thank you|thanks)\b|^--\s*$|^(?:chief executive officer|ceo)\b/i;
+const REPLY_SIGNATURE_MARKER =
+  /^--\s*$|^(?:best|kind|warm)\s+regards\b|^regards\b|^pagarbiai\b|^ar cieņu\b|^mit freundlichen grüßen\b|^pozdrawiam\b|^lugupidamisega\b/i;
 const GREETING =
   /^(?:sveiki|laba diena|labdien|hello|dear|guten tag|hallo|dzień dobry|tere|hei|bonjour)\b/i;
 
@@ -183,9 +185,24 @@ export function sanitizeSemanticText(
 ): SanitizedSemanticText {
   let value = stripNonContent(input);
 
+  value = replacePii(value, known);
+
+  const truncated = value.length > maxChars;
+  if (truncated) value = value.slice(0, maxChars);
+
+  return {
+    text: value,
+    truncated,
+    piiFound: hasResidualPii(value, known),
+  };
+}
+
+function replacePii(value: string, known: readonly string[]): string {
+  let result = value;
+
   for (const needle of known) {
     const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    value = value.replace(
+    result = result.replace(
       new RegExp(
         `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
         'giu',
@@ -194,7 +211,7 @@ export function sanitizeSemanticText(
     );
   }
 
-  value = value
+  return result
     .replace(EMAIL_PATTERN, '[EMAIL]')
     .replace(URL_PATTERN, '[URL]')
     .replace(DOMAIN_PATTERN, '[DOMAIN]')
@@ -205,7 +222,45 @@ export function sanitizeSemanticText(
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
 
+/**
+ * Reply-specific cleaning.
+ *
+ * Quoted original messages, headers and forwards are removed, but reply text is
+ * otherwise preserved. In particular an opt-out sentence is not stripped merely
+ * because it contains a word such as "unsubscribe", and a short reply beginning
+ * with "thanks" is not mistaken for a signature. PII is replaced before the text
+ * reaches the model or the deterministic opt-out check.
+ */
+export function sanitizeReplyText(
+  input: string,
+  known: readonly string[],
+  maxChars: number = SEMANTIC_MAX_MESSAGE_CHARS,
+): SanitizedSemanticText {
+  const lines = input.replace(/\r\n?/g, '\n').split('\n');
+  const kept: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    if (
+      /^>/.test(trimmed) ||
+      /^on .+ wrote:$/i.test(trimmed) ||
+      /\b(?:rašė|schrieb|wrote|a écrit):$/i.test(trimmed) ||
+      /^-----original message-----$/i.test(trimmed) ||
+      FORWARD_MARKER.test(trimmed) ||
+      HEADER_LINE.test(trimmed)
+    ) {
+      break;
+    }
+
+    if (REPLY_SIGNATURE_MARKER.test(trimmed)) break;
+
+    kept.push(line);
+  }
+
+  let value = replacePii(kept.join('\n').trim(), known);
   const truncated = value.length > maxChars;
   if (truncated) value = value.slice(0, maxChars);
 

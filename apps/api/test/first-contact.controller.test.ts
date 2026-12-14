@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CreateSuppressionDto } from '../src/modules/first-contact/dto/create-suppression.dto.js';
 import { StartFirstContactDto } from '../src/modules/first-contact/dto/start-first-contact.dto.js';
 import { FirstContactController } from '../src/modules/first-contact/first-contact.controller.js';
+import type { FirstContactRecipientCheckService } from '../src/modules/first-contact/first-contact.recipient-check.service.js';
 import { UnconfiguredFirstContactPolicyGate } from '../src/modules/first-contact/first-contact.policy.adapter.js';
 import type { FirstContactService } from '../src/modules/first-contact/first-contact.service.js';
 import { FirstContactSuppressionController } from '../src/modules/first-contact/first-contact.suppression.controller.js';
@@ -68,6 +69,14 @@ function stubService() {
   };
 }
 
+function stubCheckService() {
+  const state = { check: null };
+  return {
+    get: vi.fn(async () => state),
+    start: vi.fn(async () => state),
+  };
+}
+
 async function dtoErrors<T extends object>(
   type: new () => T,
   payload: Record<string, unknown>,
@@ -82,6 +91,7 @@ describe('first-contact API controllers', () => {
     const service = stubService();
     const controller = new FirstContactController(
       service as unknown as FirstContactService,
+      stubCheckService() as unknown as FirstContactRecipientCheckService,
     );
 
     await expect(controller.getState('research-1')).resolves.toBe(STATE);
@@ -92,6 +102,7 @@ describe('first-contact API controllers', () => {
     const service = stubService();
     const controller = new FirstContactController(
       service as unknown as FirstContactService,
+      stubCheckService() as unknown as FirstContactRecipientCheckService,
     );
 
     await controller.start('research-1', {
@@ -126,6 +137,7 @@ describe('first-contact API controllers', () => {
     const service = stubService();
     const controller = new FirstContactController(
       service as unknown as FirstContactService,
+      stubCheckService() as unknown as FirstContactRecipientCheckService,
     );
 
     await controller.pause('research-1');
@@ -135,6 +147,24 @@ describe('first-contact API controllers', () => {
     expect(service.pause).toHaveBeenCalledWith('research-1');
     expect(service.resume).toHaveBeenCalledWith('research-1');
     expect(service.cancel).toHaveBeenCalledWith('research-1');
+  });
+
+  it('delegates the read-only recipient check', async () => {
+    const service = stubService();
+    const check = stubCheckService();
+    const controller = new FirstContactController(
+      service as unknown as FirstContactService,
+      check as unknown as FirstContactRecipientCheckService,
+    );
+
+    await expect(controller.getRecipientCheck('research-1')).resolves.toEqual({
+      check: null,
+    });
+    await expect(controller.checkRecipients('research-1')).resolves.toEqual({
+      check: null,
+    });
+    expect(check.get).toHaveBeenCalledWith('research-1');
+    expect(check.start).toHaveBeenCalledWith('research-1');
   });
 
   it('manages the global suppression list', async () => {

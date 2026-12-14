@@ -9,6 +9,7 @@ import {
   resumeResearch,
   type FirstContactStateData,
   type FirstContactSuppression,
+  type RecipientCheck,
   type ResearchAttachment,
   type ResearchInitialEmail,
 } from '@/entities/research/client';
@@ -27,6 +28,7 @@ import { useFirstContactPolling } from '../model/use-first-contact-polling';
 import { useResearchPolling } from '../model/use-research-polling';
 import { useStage05Contacts } from '../model/use-stage05-contacts';
 import { FirstContactPanel } from './first-contact-panel';
+import { CommunicationOverview } from './communication-overview';
 import { ResearchCommunication } from './research-communication';
 import { ResearchCompanies } from './research-companies';
 import { ResearchContacts } from './research-contacts';
@@ -34,9 +36,11 @@ import { ResearchMarket } from './research-market';
 import { ResearchMetrics } from './research-metrics';
 import { ResearchOverview } from './research-overview';
 import { ResearchProgress } from './research-progress';
+import { ResearchReplies } from './research-replies';
 import { ResearchSettings } from './research-settings';
 import { ResearchStatusBadge } from './research-status-badge';
 import { ResearchTabs } from './research-tabs';
+import { useRecipientCheck } from './use-recipient-check';
 
 type ResearchWorkspaceProps = {
   initialResearch: ResearchResponse;
@@ -45,6 +49,8 @@ type ResearchWorkspaceProps = {
   attachments: ResearchAttachmentsData;
   recipientQueue: RecipientQueueData;
   firstContact: FirstContactStateData;
+  recipientCheck: RecipientCheck | null;
+  recipientCheckError: string | null;
   suppressions: readonly FirstContactSuppression[];
 };
 
@@ -97,6 +103,8 @@ export function ResearchWorkspace({
   attachments: initialAttachments,
   recipientQueue,
   firstContact,
+  recipientCheck: initialRecipientCheck,
+  recipientCheckError: initialRecipientCheckError,
   suppressions,
 }: ResearchWorkspaceProps) {
   const { research, isPolling, errorMessage, transientError, isStale, retry } =
@@ -104,6 +112,11 @@ export function ResearchWorkspace({
   // The execution state is followed here, above the tab content, so the
   // Communication panel and the Settings lock always agree on the current state.
   const firstContactPolling = useFirstContactPolling(research.id, firstContact);
+  const recipientCheck = useRecipientCheck(
+    research.id,
+    initialRecipientCheck,
+    initialRecipientCheckError,
+  );
   const [queueRefreshToken, setQueueRefreshToken] = useState(0);
   const previousQueueSignal = useRef<string | null>(null);
   // The assignment lives above the tab content so switching sections does not
@@ -410,6 +423,25 @@ export function ResearchWorkspace({
 
         {section === 'communication' && (
           <>
+            {firstContactPolling.data.state === 'ready' && (
+              <CommunicationOverview
+                counts={firstContactPolling.data.firstContact.counts}
+                replies={firstContactPolling.data.firstContact.replies}
+                account={
+                  firstContactPolling.data.firstContact.readiness.account
+                }
+                onMailboxChecked={firstContactPolling.refresh}
+                recipientCheck={recipientCheck.check}
+                recipientCheckError={recipientCheck.error}
+                checkingRecipients={recipientCheck.checking}
+                onCheckRecipients={recipientCheck.start}
+              />
+            )}
+            {firstContactPolling.data.state === 'ready' && (
+              <ResearchReplies
+                replies={firstContactPolling.data.firstContact.replies}
+              />
+            )}
             <FirstContactPanel
               researchId={research.id}
               data={firstContactPolling.data}
@@ -425,6 +457,8 @@ export function ResearchWorkspace({
               suppressions={suppressions}
               refreshToken={queueRefreshToken}
               onSuppressionChanged={firstContactPolling.refresh}
+              recipientCheck={recipientCheck.check}
+              recipientCheckError={recipientCheck.error}
             />
           </>
         )}

@@ -5,6 +5,7 @@ import { useId, useMemo, useState } from 'react';
 
 import {
   RESULT_AVAILABILITY_LABELS,
+  type CommunicationOverview,
   type ResearchListItem,
   type ResearchResultAvailability,
   type ResearchStatus,
@@ -102,9 +103,13 @@ function compareText(left: string, right: string): number {
 
 type ResearchesExplorerProps = {
   items: ResearchListItem[];
+  communication?: CommunicationOverview | null;
 };
 
-export function ResearchesExplorer({ items }: ResearchesExplorerProps) {
+export function ResearchesExplorer({
+  items,
+  communication = null,
+}: ResearchesExplorerProps) {
   const id = useId();
   const [query, setQuery] = useState('');
   const [productId, setProductId] = useState('all');
@@ -130,6 +135,17 @@ export function ResearchesExplorer({ items }: ResearchesExplorerProps) {
   const countries = useMemo(
     () => [...new Set(items.map((item) => item.country))].sort(compareText),
     [items],
+  );
+
+  const communicationByResearch = useMemo(
+    () =>
+      new Map(
+        (communication?.researches ?? []).map((research) => [
+          research.researchId,
+          research,
+        ]),
+      ),
+    [communication],
   );
 
   const filtered = useMemo(
@@ -284,30 +300,44 @@ export function ResearchesExplorer({ items }: ResearchesExplorerProps) {
         </p>
       ) : (
         <ul className="product-list">
-          {filtered.map((item) => (
-            <li key={item.id} className="product-item research-list-item">
-              <div>
-                <h2>
-                  <Link href={`/researches/${item.id}`}>
-                    {item.productName ?? shortenId(item.productId)}
-                  </Link>
-                </h2>
-                <p className="muted">
-                  {item.country} · {formatDateTime(item.createdAt)} · job{' '}
-                  {shortenId(item.id)}
-                </p>
-                <p className="muted">
-                  {RESULT_AVAILABILITY_LABELS[item.resultState]}
-                  {(item.resultState === 'profiles' ||
-                    item.resultState === 'empty' ||
-                    item.resultState === 'candidates') && (
-                    <> · {researchResultSummary(item)}</>
-                  )}
-                </p>
-              </div>
-              <ResearchStatusBadge status={item.status} />
-            </li>
-          ))}
+          {filtered.map((item) => {
+            const metrics = communicationByResearch.get(item.id);
+
+            return (
+              <li key={item.id} className="product-item research-list-item">
+                <div>
+                  <h2>
+                    <Link href={`/researches/${item.id}`}>
+                      {item.productName ?? shortenId(item.productId)}
+                    </Link>
+                  </h2>
+                  <p className="muted">
+                    {item.country} · {formatDateTime(item.createdAt)} · job{' '}
+                    {shortenId(item.id)}
+                  </p>
+                  <p className="muted">
+                    {RESULT_AVAILABILITY_LABELS[item.resultState]}
+                    {(item.resultState === 'profiles' ||
+                      item.resultState === 'empty' ||
+                      item.resultState === 'candidates') && (
+                      <> · {researchResultSummary(item)}</>
+                    )}
+                  </p>
+                  {communication !== null &&
+                    (metrics !== undefined && metrics.communicationStarted ? (
+                      <p className="muted">
+                        Sent {metrics.emailsSent} · Replied{' '}
+                        {metrics.repliedCompanies} · Interested{' '}
+                        {metrics.interestedCompanies}
+                      </p>
+                    ) : (
+                      <p className="muted">Communication not started</p>
+                    ))}
+                </div>
+                <ResearchStatusBadge status={item.status} />
+              </li>
+            );
+          })}
         </ul>
       )}
     </>

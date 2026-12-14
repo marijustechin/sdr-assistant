@@ -5,6 +5,7 @@ import {
   detectOptOut,
   hasResidualPii,
   isCompleteBody,
+  sanitizeReplyText,
   sanitizeSemanticText,
 } from '../src/modules/communication-history/communication-history.sanitize.js';
 import type {
@@ -144,5 +145,36 @@ describe('semantic privacy cleaning', () => {
     expect(
       isCompleteBody({ ...message, bodyCiphertext: null }),
     ).toBe(false);
+  });
+
+  it('keeps a reply opt-out but removes the quoted original message', () => {
+    const text = [
+      'Thanks, please unsubscribe me from this list.',
+      '',
+      'On 12 Dec 2026, sales@alpha.test wrote:',
+      '> This is the original offer.',
+      '> unsubscribe',
+    ].join('\n');
+
+    const result = sanitizeReplyText(text, known);
+
+    expect(result.text).toContain('unsubscribe');
+    expect(result.text).not.toContain('original offer');
+    expect(result.text).not.toContain('sales@');
+  });
+
+  it('does not treat a short thanks-based reply as a signature', () => {
+    const text = [
+      'Thanks, we are interested in the pricing.',
+      '',
+      'Best regards,',
+      'Alpha Ltd',
+      'sales@alpha.test',
+    ].join('\n');
+
+    const result = sanitizeReplyText(text, known);
+
+    expect(result.text).toContain('interested in the pricing');
+    expect(result.text).not.toContain('sales@');
   });
 });

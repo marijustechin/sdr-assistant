@@ -1,33 +1,15 @@
-import {
-  companyForDomain,
-  eligibilityForInboundOnly,
-  eligibilityFromSemanticAssessment,
-  type EligibilityOutcome,
-} from './first-contact.eligibility.js';
 import { computeInputFingerprint } from './first-contact.fingerprint.js';
-import { isDemoRecipientApproved } from './first-contact.demo.js';
 import { FIRST_CONTACT_FAILURE } from './first-contact.options.js';
 import { isPolicyConfiguredFor } from './first-contact.policy.adapter.js';
+import { evaluateRecipientEligibility } from './first-contact.recipient-evaluation.js';
 import {
-  ADDRESS_INVALID_OUTCOME,
   applyEligibilityDecision,
-  addressDomain,
   buildCoverageSnapshot,
-  NO_EVIDENCE_OUTCOME,
-  OPTED_OUT_OUTCOME,
-  persistOptOutSuppressions,
-  POLICY_BLOCKED_OUTCOME,
-  recipientAddresses,
-  recipientDomain,
-  recipientPolicyEvidence,
-  SUPPRESSED_OUTCOME,
-  UNVERIFIABLE_OUTCOME,
   type FirstContactDeps,
 } from './first-contact.runtime.js';
 import type {
   CoverageSnapshot,
   ExecutionRecord,
-  RecipientEvidence,
 } from './first-contact.types.js';
 
 /**
@@ -197,116 +179,25 @@ export async function runFirstContactPreflight(
         continue;
       }
 
-      const addresses = recipientAddresses(recipient);
-      const domain = recipientDomain(recipient);
-
-      let outcome: EligibilityOutcome;
-      let evidence: RecipientEvidence | null = null;
-
-      const suppression = await deps.store.findSuppression({
-        addresses,
-        domain,
+      const evaluation = await evaluateRecipientEligibility({
+        deps,
+        researchId: execution.researchId,
+        researchProductId: context.research.productId,
+        targetCountry: context.research.country,
+        contract,
+        recipient,
+        persistOptOut: true,
       });
 
-      if (suppression !== null) {
-        outcome = SUPPRESSED_OUTCOME;
-      } else if (
-        isDemoRecipientApproved(execution.researchId, recipient.primaryEmail)
-      ) {
-        // Demonstration-only exemption: the owner explicitly approved these
-        // test recipients even where a personal/public address already appears
-        // in mailbox history. Suppression and unresolved attempts still apply.
-        outcome = NO_EVIDENCE_OUTCOME;
-      } else {
-        const company = companyForDomain(contract, domain);
-
-        if (
-          company !== undefined &&
-          (company.previousOutbound.identified ||
-            company.associatedInbound.identified)
-        ) {
-          const assessment = await deps.semantic.assess({
-            researchId: execution.researchId,
-            companyDomain: domain,
-            contract,
-          });
-
-          if (assessment.optOut) {
-            await persistOptOutSuppressions(
-              deps,
-              assessment,
-              recipient.primaryEmail,
-            );
-            outcome = OPTED_OUT_OUTCOME;
-          } else if (company.previousOutbound.identified) {
-            outcome = eligibilityFromSemanticAssessment(assessment);
-          } else {
-            outcome = eligibilityForInboundOnly(assessment);
-          }
-        } else {
-          evidence = await deps.history.getRecipientEvidence({
-            addresses,
-            domain,
-          });
-          outcome =
-            evidence.outboundCount > 0 || evidence.inboundCount > 0
-              ? UNVERIFIABLE_OUTCOME
-              : NO_EVIDENCE_OUTCOME;
-        }
-      }
-
-      if (outcome.status === 'ELIGIBLE') {
-        const sendPolicy = deps.policy.assertSendAllowed({
-          researchId: execution.researchId,
-          targetCountry: context.research.country,
-          recipient: recipientPolicyEvidence(recipient),
-        });
-
-        if (!sendPolicy.allowed) {
-          if (sendPolicy.code === 'POLICY_NOT_CONFIGURED') {
-            return fail(FIRST_CONTACT_FAILURE.POLICY_NOT_CONFIGURED);
-          }
-
-          outcome =
-            sendPolicy.code === 'ADDRESS_INVALID'
-              ? ADDRESS_INVALID_OUTCOME
-              : POLICY_BLOCKED_OUTCOME;
-        } else if (sendPolicy.recipientEmail !== undefined) {
-          const selectedSuppression = await deps.store.findSuppression({
-            addresses: [sendPolicy.recipientEmail],
-            domain,
-          });
-
-          if (selectedSuppression !== null) {
-            outcome = SUPPRESSED_OUTCOME;
-          } else {
-            const selectedEvidence = await deps.history.getRecipientEvidence({
-              addresses: [sendPolicy.recipientEmail],
-              domain: addressDomain(sendPolicy.recipientEmail),
-            });
-
-            if (
-              selectedEvidence.outboundCount > 0 ||
-              selectedEvidence.inboundCount > 0
-            ) {
-              outcome = UNVERIFIABLE_OUTCOME;
-            }
-          }
-        }
-      }
-
-      if (outcome.status === 'ELIGIBLE' && evidence === null) {
-        evidence = await deps.history.getRecipientEvidence({
-          addresses,
-          domain,
-        });
+      if (evaluation.failureCode !== null) {
+        return fail(evaluation.failureCode, snapshot);
       }
 
       await applyEligibilityDecision(
         deps,
         recipient,
-        outcome,
-        outcome.status === 'ELIGIBLE' ? evidence : null,
+        evaluation.outcome,
+        evaluation.outcome.status === 'ELIGIBLE' ? evaluation.evidence : null,
       );
     }
   } catch {

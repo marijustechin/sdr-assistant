@@ -66,6 +66,7 @@ Rules:
 | SDR-016 | Lead Qualification V2 — Research V2 integration | DONE / HUMAN_APPROVED | [SDR-016-lead-qualification-v2.md](SDR-016-lead-qualification-v2.md) |
 | SDR-017 | Contact Discovery V2 — evidence-based attribution and queue validation | SUPERSEDED | [SDR-017-contact-discovery-v2.md](SDR-017-contact-discovery-v2.md) |
 | SDR-018 | Contact Discovery V3 — simple source-backed contact discovery | DONE / HUMAN_APPROVED | [SDR-018-contact-discovery-v3.md](SDR-018-contact-discovery-v3.md) |
+| SDR-019 | Communication completion — product-aware repeat contact and replies | DONE / HUMAN_APPROVED | [SDR-019-communication-completion.md](SDR-019-communication-completion.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -1258,3 +1259,93 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   VINOKO remains unverified; directory contacts need human review; V3.1 publication is local DEV only.
   The owner authorized documentation cleanup, commit and push. No additional paid call, email send,
   first-contact execution, Research change or production publication was performed.
+
+- 2026-12-12 — **SDR-019 implementation complete, `READY_FOR_HUMAN_REVIEW`**: the existing
+  Communication module now applies the approved product-aware repeat-contact rule and processes
+  linked replies automatically after every successful mailbox synchronization. Same company +
+  same product is blocked from prior `SENT`/`UNCERTAIN` attempts joined to `Research.productId`;
+  a known different product remains eligible unless suppression, opt-out, incomplete evidence or
+  an unresolved attempt blocks it. A new additive `CommunicationReply` table stores one row per
+  message, linked programmatically through thread headers and sender identity only. DeepSeek Flash
+  returns a strict category, English summary and email/domain opt-out scope; a deterministic
+  multilingual opt-out check takes precedence and uses the existing suppression table. The
+  Communication tab shows prepared/sent/pending/failed/replied/interested counts and the reply
+  list; no additional scheduler, mail client, automatic reply or follow-up was created. Canonical
+  proof **PASS, exit code 0**: API build, **60 files / 554 tests**, `verify:web` **36 files / 287
+  tests**, Playwright **82/82** in 2.8 minutes. The migration is authored but not applied; live
+  database deployment, real sending and paid LLM processing on real mailbox data remain separately
+  authorized. Evidence: [SDR-019 §7](SDR-019-communication-completion.md#7-verification-result).
+
+- 2026-12-14 — **SDR-019 practical validation on local DEV (authorized)**: a verified
+  PostgreSQL backup was created before applying migration `20261212214500_add_communication_replies`;
+  all 22 migrations are now applied and the pre/post row counts are unchanged. Read-only product-rule
+  check on the Latvia queue: **53** recipients → **12 SAME_PRODUCT**, **0
+  DIFFERENT_PRODUCT**, **41 UNKNOWN**. The existing mailbox sync linked **9** inbound campaign replies
+  from 11 header candidates (2 rejected by sender-identity check; 9 distinct message ids), and all 9
+  were assessed: **6 INTERESTED, 2 QUESTION, 1 NEGATIVE, 0
+  OPT_OUT**. One reply returned a transient `INVALID_JSON` twice and succeeded on the third sync.
+  Repeated syncs kept the row count at 9, left the seven earlier assessed `processedAt` timestamps
+  unchanged, and retried only the failed row. Quoted campaign opt-out instructions in all 9 replies
+  produced **0** deterministic detections and **0** suppressions; the single existing suppression
+  remains `DOMAIN / MANUAL`. API (`127.0.0.1:4000`) and Web (`127.0.0.1:3000`) are running for review;
+  no first-contact execution, email send or campaign activation occurred. The real Sent-folder
+  end-to-end check with the owner-controlled recipient remains pending. Evidence:
+  [SDR-019 §9](SDR-019-communication-completion.md#9-practical-validation--2026-12-14).
+
+- 2026-12-14 — **SDR-019 UI corrections DEF-01/DEF-02 (still `READY_FOR_HUMAN_REVIEW`)**: the
+  Researches page now shows a cross-research Communication card (Emails sent, Replied companies,
+  Interested companies, Check all mailboxes, truthful last-check information), per-research
+  Sent/Replied/Interested or `Communication not started`, and preserves existing filters and rows.
+  A read-only `GET /communication/overview` and `POST /communication/check-mailboxes` were added;
+  the action uses the existing per-account manual mailbox sync and reply processor. The research
+  Communication tab is reordered to Communication overview → Replies → First contact → Recipient
+  queue, adds **Check mailbox now** for the assigned account, collapses technical readiness details
+  for executed campaigns while keeping active blockers visible, and renames the queue card. Current
+  DEV metrics render **72 sent / 9 replied / 6 interested** across 9 researches. Canonical proof
+  **PASS, exit code 0**: API **61 files / 558 tests**, `verify:web` **37 files / 289 tests**,
+  Playwright **85/85** in 3.5 minutes. No email was sent, no campaign was activated, no commit or
+  push was made. Evidence: [SDR-019 §11](SDR-019-communication-completion.md#11-ui-correction-cycle--def-01--def-02-2026-12-14).
+
+- 2026-12-14 — **SDR-019 semantic dry-run and controlled E2E preparation (still
+  `READY_FOR_HUMAN_REVIEW`)**: the authorized semantic dry-run on the 53-recipient Latvia research
+  produced **12** program-registered same-product contacts (deterministic `SAME_PRODUCT`), **17**
+  imported IMAP history contacts (all skipped; 16 `SAME_SUBJECT`, one `INVALID /
+  PRIVACY_FAILURE` then `SAME_SUBJECT` on one retry), and **24** recipients with no previous
+  contact (history-level `ELIGIBLE / NO_EVIDENCE`). The run made 18 DeepSeek Flash calls, wrote no
+  cache/recipient/execution rows, changed no code and sent no email. Known limitations were
+  preserved: the deterministic product rule still covers only program sends; the 17 imported
+  contacts rely on the semantic fallback; there was no different-product prior-contact case in
+  this queue; the transient privacy-invalid response was accepted as fail-closed with no code
+  correction. Evidence: [SDR-019 §12](SDR-019-communication-completion.md#12-semantic-dry-run--53-latvia-recipients-2026-12-14).
+  The controlled end-to-end test passed. The owner confirmed the controlled recipient and
+  authorized a new isolated demonstration setup; research
+  `demo-first-contact-sdr019-e2e` has one recipient and its one first-contact execution completed
+  with `SENT: 1`. The real Sent folder was verified by read-only IMAP search: exactly one message
+  with the matching Message-ID in `INBOX.Sent`. Two replies were imported and automatically linked:
+  an `INTERESTED` reply and an `OPT_OUT` reply. The opt-out created an `EMAIL` suppression for
+  the test address; no automatic reply was sent and no active execution remained. The real
+  53-recipient queue and the old demonstration are unchanged. Evidence:
+  [SDR-019 §13](SDR-019-communication-completion.md#13-controlled-end-to-end-test--completed-2026-12-14).
+
+- 2026-12-14 — **SDR-019 DEF-03 recipient check (still `READY_FOR_HUMAN_REVIEW`)**: the
+  Communication overview now has **Check recipients**, using the existing first-contact readiness
+  and the shared recipient evaluator from the existing preflight without creating an execution,
+  sending mail or changing recipient decisions. It shows Prepared, Previously contacted for this
+  product, Other excluded, Eligible, Sent, Replied and Interested values, the last check time and
+  a separate per-recipient queue result/skip reason. A new read-only snapshot schema/migration
+  (`20261214133736_add_recipient_checks`) stores results; the existing semantic cache is reused.
+  The real Latvia check produced **53 prepared → 29 previously contacted (12 program + 17 imported
+  history) → 0 other excluded → 24 eligible**, with no execution and the queue still 53
+  `PREPARED`. A second check reused the 17 cached semantic assessments. After removing only the
+  test suppression `EMAIL`, the old result became stale and the rerun
+  reproduced 53 / 29 / 0 / 24; the existing manual domain suppression and the two test
+  replies/history remain. Canonical proof **PASS, exit code 0**: API **62 files / 561 tests**,
+  `verify:web` **37 files / 293 tests**, Playwright **86/86** in 3.6 minutes. No real email was sent
+  for DEF-03, no production publication, commit or push was made. Evidence:
+  [SDR-019 §14](SDR-019-communication-completion.md#14-def-03--recipient-check-before-sending-2026-12-14).
+
+- 2026-12-14 — **SDR-019 closed `DONE / HUMAN_APPROVED`**: the owner accepted the DEF-03
+  practical review and confirmed all planned SDR-019 functionality. The controlled E2E,
+  semantic dry-run and recipient-check results and known limitations are preserved in the task
+  record. No additional functionality, production publication or real campaign activation was
+  authorized. Evidence: [SDR-019 §15](SDR-019-communication-completion.md#15-closure-2026-12-14).

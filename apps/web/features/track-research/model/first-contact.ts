@@ -97,7 +97,7 @@ export const RECIPIENT_SKIP_REASON_LABELS: Record<RecipientSkipReason, string> =
     OPTED_OUT: 'opted out in previous correspondence',
     PRIOR_INBOUND: 'the company already wrote to us',
     PREVIOUSLY_CONTACTED:
-      'previously contacted about the same or a sufficiently similar subject',
+      'previously contacted about the same product or a sufficiently similar subject',
     PREVIOUS_CONTACT_UNVERIFIABLE:
       'previous communication exists but could not be verified safely',
     ADDRESS_INVALID: 'the email address is not usable',

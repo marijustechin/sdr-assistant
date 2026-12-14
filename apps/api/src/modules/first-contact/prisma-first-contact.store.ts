@@ -396,7 +396,7 @@ export class PrismaFirstContactStore implements FirstContactStore {
   async loadLaunchContext(researchId: string): Promise<LaunchContext> {
     const research = await this.prisma.research.findUnique({
       where: { id: researchId },
-      select: { id: true, status: true, country: true },
+      select: { id: true, status: true, country: true, productId: true },
     });
 
     if (research === null) {
@@ -502,6 +502,7 @@ export class PrismaFirstContactStore implements FirstContactStore {
         id: research.id,
         status: research.status,
         country: research.country,
+        productId: research.productId,
       },
       settings:
         settings === null
