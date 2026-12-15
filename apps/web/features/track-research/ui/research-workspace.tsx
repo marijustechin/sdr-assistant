@@ -119,6 +119,7 @@ export function ResearchWorkspace({
   );
   const [queueRefreshToken, setQueueRefreshToken] = useState(0);
   const previousQueueSignal = useRef<string | null>(null);
+  const previousPublishedRunId = useRef<string | null>(null);
   // The assignment lives above the tab content so switching sections does not
   // remount it from a stale server value; a page reload reads PostgreSQL again.
   const [communication, setCommunication] = useState(initialCommunication);
@@ -126,6 +127,14 @@ export function ResearchWorkspace({
   // made in Settings must still be there after switching to another tab.
   const [attachments, setAttachments] = useState(initialAttachments);
   const stage05 = useStage05Contacts(research.id);
+  const stage05PublishedRunId =
+    stage05.state.phase === 'running' ||
+    stage05.state.phase === 'failed' ||
+    stage05.state.phase === 'completed'
+      ? (stage05.state.publishedRun?.id ?? null)
+      : null;
+  const refreshFirstContact = firstContactPolling.refresh;
+  const refreshRecipientCheck = recipientCheck.refresh;
   const result = useMemo(() => parseResearchResult(research), [research]);
   const marketSummary = useMemo(
     () =>
@@ -198,6 +207,21 @@ export function ResearchWorkspace({
 
     previousQueueSignal.current = queueSignal;
   }, [queueSignal]);
+
+  useEffect(() => {
+    if (stage05PublishedRunId === null) return;
+
+    if (
+      previousPublishedRunId.current !== null &&
+      previousPublishedRunId.current !== stage05PublishedRunId
+    ) {
+      setQueueRefreshToken((token) => token + 1);
+      refreshFirstContact();
+      refreshRecipientCheck();
+    }
+
+    previousPublishedRunId.current = stage05PublishedRunId;
+  }, [stage05PublishedRunId, refreshFirstContact, refreshRecipientCheck]);
 
   useEffect(() => {
     if (errorMessage === null) {
@@ -387,7 +411,9 @@ export function ResearchWorkspace({
                 : null,
           market: marketSummary?.totalOffers ?? null,
           contacts:
-            stage05.state.phase === 'completed'
+            stage05.state.phase === 'completed' ||
+            stage05.state.phase === 'running' ||
+            stage05.state.phase === 'failed'
               ? stage05.state.retained.length
               : null,
           communication:
@@ -418,7 +444,11 @@ export function ResearchWorkspace({
         {section === 'market' && <ResearchMarket result={result} />}
 
         {section === 'contacts' && (
-          <ResearchContacts state={stage05.state} onRetry={stage05.retry} />
+          <ResearchContacts
+            researchId={research.id}
+            state={stage05.state}
+            onRetry={stage05.retry}
+          />
         )}
 
         {section === 'communication' && (

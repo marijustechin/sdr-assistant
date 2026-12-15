@@ -130,6 +130,7 @@ export class InMemoryFirstContactStore implements FirstContactStore {
   private readonly suppressions: Mutable<SuppressionRecord>[] = [];
   private readonly outbound: OutboundMessageInput[] = [];
   private lock: { ownerToken: string; expiresAt: Date } | null = null;
+  private readonly activeContactDiscovery = new Set<string>();
 
   failNextFinish = false;
 
@@ -151,6 +152,10 @@ export class InMemoryFirstContactStore implements FirstContactStore {
     productId = 'test-product',
   ): void {
     this.researches.set(id, { id, status, country, publishedRunId, productId });
+  }
+
+  seedContactDiscoveryActive(researchId: string): void {
+    this.activeContactDiscovery.add(researchId);
   }
 
   seedSettings(researchId: string, settings: Partial<SettingsRow>): void {
@@ -410,6 +415,9 @@ export class InMemoryFirstContactStore implements FirstContactStore {
         research.publishedRunId === null ? null : 'contact-discovery-v3.1',
       queueSourceRunVersion:
         queueSourceRunId === null ? null : 'contact-discovery-v3.1',
+      contactDiscoveryActiveRunId: this.activeContactDiscovery.has(researchId)
+        ? 'contact-discovery-run'
+        : null,
       queueValidation: {
         validated: queueValidated,
         reason: queueValidated
@@ -434,6 +442,7 @@ export class InMemoryFirstContactStore implements FirstContactStore {
         'A first-contact execution already exists for this research.',
       );
     }
+    this.assertActivationAllowed(input);
 
     this.calls.createExecution += 1;
     const now = this.clock.date;
@@ -482,6 +491,7 @@ export class InMemoryFirstContactStore implements FirstContactStore {
     ) {
       return null;
     }
+    this.assertActivationAllowed(input);
 
     this.calls.resetExecution += 1;
     const now = this.clock.date;
@@ -510,6 +520,25 @@ export class InMemoryFirstContactStore implements FirstContactStore {
     });
 
     return clone(row);
+  }
+
+  private assertActivationAllowed(input: CreateExecutionInput): void {
+    if (this.activeContactDiscovery.has(input.researchId)) {
+      throw new ConflictException(
+        'Contact Discovery is running for this research; wait for it to complete before starting first contact.',
+      );
+    }
+
+    const research = this.researches.get(input.researchId);
+    if (
+      research === undefined ||
+      input.queueSourceRunId === null ||
+      research.publishedRunId !== input.queueSourceRunId
+    ) {
+      throw new ConflictException(
+        'The prepared recipient queue is not from the latest published Contact Discovery run.',
+      );
+    }
   }
 
   async transitionExecution(

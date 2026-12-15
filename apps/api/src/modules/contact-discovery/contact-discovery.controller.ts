@@ -12,6 +12,7 @@ import {
 
 import {
   ContactDiscoveryService,
+  type RerunStateView,
   type ResultView,
   type RunView,
 } from './contact-discovery.service.js';
@@ -50,6 +51,22 @@ export class ContactDiscoveryController {
     @Body() body: { idempotencyKey?: string } | undefined,
   ): Promise<RunView> {
     return this.service.start(jobId, {
+      idempotencyKey: body?.idempotencyKey,
+    });
+  }
+
+  @Get('research/:jobId/contact-discovery/rerun')
+  rerunState(@Param('jobId') jobId: string): Promise<RerunStateView> {
+    return this.service.getRerunState(jobId);
+  }
+
+  @Post('research/:jobId/contact-discovery/rerun')
+  @HttpCode(HttpStatus.ACCEPTED)
+  rerun(
+    @Param('jobId') jobId: string,
+    @Body() body: { idempotencyKey?: string } | undefined,
+  ): Promise<RunView> {
+    return this.service.rerun(jobId, {
       idempotencyKey: body?.idempotencyKey,
     });
   }

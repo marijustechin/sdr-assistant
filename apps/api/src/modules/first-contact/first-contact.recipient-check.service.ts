@@ -291,6 +291,8 @@ export class FirstContactRecipientCheckService {
   private describeBlockers(reasons: readonly string[]): string {
     const known: Record<string, string> = {
       EXECUTION_ACTIVE: 'A first-contact execution is active for this research.',
+      CONTACT_DISCOVERY_ACTIVE:
+        'Contact Discovery is running; wait for it to complete before checking recipients.',
       COMMUNICATION_NOT_CONFIGURED:
         'The initial email must be configured before checking recipients.',
       POLICY_NOT_CONFIGURED: 'No approved sending policy is configured.',

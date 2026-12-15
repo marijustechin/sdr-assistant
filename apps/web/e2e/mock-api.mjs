@@ -1056,6 +1056,33 @@ const STAGE05_V3_RESULTS = [
   },
 ];
 
+const STAGE05_V3_RERUN_RUN_ID = 'run-stage05-v3-rerun-e2e';
+const STAGE05_V3_RERUN_RESULTS = [
+  {
+    ...STAGE05_V3_RESULTS[0],
+    id: 'stage05-v3-rerun-result-alpha',
+    runId: STAGE05_V3_RERUN_RUN_ID,
+  },
+  {
+    ...STAGE05_V3_RESULTS[0],
+    id: 'stage05-v3-rerun-result-beta',
+    runId: STAGE05_V3_RERUN_RUN_ID,
+    source: {
+      ...STAGE05_V3_RESULTS[0].source,
+      sourceCompanyIndex: 1,
+      sourceCompanyKey: 'company:1:v3-beta.test',
+      domain: 'v3-beta.test',
+      profileHash: 'hash-v3-beta',
+      name: 'V3 Beta SIA',
+    },
+    metadata: {
+      contactDiscovery: stage05V3Contact('v3-beta.test', 'V3 Beta SIA', [
+        stage05V3Email('info@v3-beta.test', true),
+      ]),
+    },
+  },
+];
+
 /**
  * Prepared recipient queue for `job-profiles`.
  *
@@ -1122,6 +1149,7 @@ const firstContactNewerPublications = new Map();
 const firstContactReplyOverrides = new Map();
 const recipientCheckStates = new Map();
 let recipientCheckSequence = 0;
+const contactDiscoveryReruns = new Map();
 const suppressions = [];
 let suppressionSequence = 0;
 
@@ -2084,6 +2112,111 @@ function createAttachment(researchId, { filename, mimeType, content }) {
   return { row };
 }
 
+function stage05RerunRun(cycle) {
+  return {
+    ...STAGE05_V3_RUN,
+    id: `${STAGE05_V3_RERUN_RUN_ID}-${cycle}`,
+    researchId: 'job-stage05-v3',
+    status: 'RUNNING',
+    trigger: 'MANUAL',
+    inputFingerprint: `stage05-v3-rerun-${cycle}`,
+    companyCount: 2,
+    processedCount: 0,
+    acceptedCount: 0,
+    excludedCount: 0,
+    technicalFailureCount: 0,
+    startedAt: new Date().toISOString(),
+    completedAt: null,
+    publishedAt: null,
+    supersededAt: null,
+    error: null,
+  };
+}
+
+function stage05RerunEligibility(researchId) {
+  if (researchId === 'job-stage05-v3') {
+    const state = contactDiscoveryReruns.get(researchId);
+    const active =
+      state !== undefined && state.run.status !== 'COMPLETED'
+        ? state.run.id
+        : null;
+    const publishedRunId =
+      state !== undefined && state.run.status === 'COMPLETED'
+        ? state.run.id
+        : STAGE05_V3_RUN_ID;
+
+    return {
+      eligible: active === null,
+      candidateCount: 2,
+      blockingReasons: active === null ? [] : ['CONTACT_DISCOVERY_ACTIVE'],
+      activeRunId: active,
+      publishedRunId,
+    };
+  }
+
+  if (researchId === 'job-stage05-running') {
+    return {
+      eligible: false,
+      candidateCount: SYNTHETIC_COMPANIES.length,
+      blockingReasons: ['PUBLISHED_RUN_MISSING', 'CONTACT_DISCOVERY_ACTIVE'],
+      activeRunId: STAGE05_RUNNING.id,
+      publishedRunId: null,
+    };
+  }
+
+  if (researchId === 'job-profiles') {
+    return {
+      eligible: false,
+      candidateCount: 0,
+      blockingReasons: ['RESEARCH_CANDIDATES_INVALID'],
+      activeRunId: null,
+      publishedRunId: STAGE05_RUN_ID,
+    };
+  }
+
+  return null;
+}
+
+function advanceStage05Rerun(researchId) {
+  const state = contactDiscoveryReruns.get(researchId);
+  if (state === undefined || state.run.status === 'COMPLETED') {
+    return state?.run ?? null;
+  }
+
+  const processed = Math.min(
+    state.run.processedCount + 1,
+    state.run.companyCount,
+  );
+  const completed = processed >= state.run.companyCount;
+  state.run = {
+    ...state.run,
+    processedCount: processed,
+    acceptedCount: completed ? state.run.companyCount : 0,
+    status: completed ? 'COMPLETED' : 'RUNNING',
+    completedAt: completed ? new Date().toISOString() : null,
+    publishedAt: completed ? new Date().toISOString() : null,
+  };
+  return state.run;
+}
+
+function startStage05Rerun(researchId, idempotencyKey) {
+  const existing = contactDiscoveryReruns.get(researchId);
+
+  if (existing !== undefined) {
+    if (existing.run.status !== 'COMPLETED') {
+      return existing.run;
+    }
+    if (existing.idempotencyKey === idempotencyKey) {
+      return existing.run;
+    }
+  }
+
+  const cycle = (existing?.cycle ?? 0) + 1;
+  const run = stage05RerunRun(cycle);
+  contactDiscoveryReruns.set(researchId, { run, cycle, idempotencyKey });
+  return run;
+}
+
 function reset() {
   for (const state of Object.values(dynamicJobs)) {
     state.calls = 0;
@@ -2103,6 +2236,7 @@ function reset() {
   firstContactReplyOverrides.clear();
   recipientCheckStates.clear();
   recipientCheckSequence = 0;
+  contactDiscoveryReruns.clear();
   suppressions.length = 0;
   suppressionSequence = 0;
   recipientQueueItems = structuredClone(INITIAL_RECIPIENT_QUEUE_ITEMS);
@@ -3138,7 +3272,13 @@ const server = createServer(async (request, response) => {
   if (stage05LatestMatch !== null && method === 'GET') {
     const id = decodeURIComponent(stage05LatestMatch[1]);
     if (id === 'job-profiles') return send(response, 200, STAGE05_RUN);
-    if (id === 'job-stage05-v3') return send(response, 200, STAGE05_V3_RUN);
+    if (id === 'job-stage05-v3') {
+      return send(
+        response,
+        200,
+        advanceStage05Rerun('job-stage05-v3') ?? STAGE05_V3_RUN,
+      );
+    }
     if (id === 'job-stage05-running')
       return send(response, 200, STAGE05_RUNNING);
     return notFound(response, 'No Stage 05 result exists for this research.');
@@ -3150,7 +3290,16 @@ const server = createServer(async (request, response) => {
   if (stage05PublishedMatch !== null && method === 'GET') {
     const id = decodeURIComponent(stage05PublishedMatch[1]);
     if (id === 'job-profiles') return send(response, 200, STAGE05_RUN);
-    if (id === 'job-stage05-v3') return send(response, 200, STAGE05_V3_RUN);
+    if (id === 'job-stage05-v3') {
+      const state = contactDiscoveryReruns.get('job-stage05-v3');
+      return send(
+        response,
+        200,
+        state !== undefined && state.run.status === 'COMPLETED'
+          ? state.run
+          : STAGE05_V3_RUN,
+      );
+    }
     return notFound(response, 'No published Stage 05 result exists.');
   }
 
@@ -3159,16 +3308,58 @@ const server = createServer(async (request, response) => {
 
   if (stage05ResultsMatch !== null && method === 'GET') {
     const runId = decodeURIComponent(stage05ResultsMatch[1]);
-    if (runId !== STAGE05_RUN_ID && runId !== STAGE05_V3_RUN_ID) {
+    const rerunMatch = runId.startsWith(`${STAGE05_V3_RERUN_RUN_ID}-`);
+    if (
+      runId !== STAGE05_RUN_ID &&
+      runId !== STAGE05_V3_RUN_ID &&
+      !rerunMatch
+    ) {
       return notFound(response, 'Run not found.');
     }
     const decision = url.searchParams.get('decision') ?? 'ACCEPTED';
-    const rows =
-      runId === STAGE05_V3_RUN_ID ? STAGE05_V3_RESULTS : STAGE05_RESULTS;
+    const rows = rerunMatch
+      ? STAGE05_V3_RERUN_RESULTS.map((row) => ({ ...row, runId }))
+      : runId === STAGE05_V3_RUN_ID
+        ? STAGE05_V3_RESULTS
+        : STAGE05_RESULTS;
     return send(response, 200, {
       items: rows.filter((item) => item.decision === decision),
       nextCursor: null,
     });
+  }
+
+  const contactDiscoveryRerunMatch =
+    /^\/research\/([^/]+)\/contact-discovery\/rerun$/.exec(path);
+
+  if (contactDiscoveryRerunMatch !== null) {
+    const id = decodeURIComponent(contactDiscoveryRerunMatch[1]);
+    const eligibility = stage05RerunEligibility(id);
+    if (eligibility === null) {
+      return notFound(response, 'Research not found.');
+    }
+
+    if (method === 'GET') {
+      return send(response, 200, eligibility);
+    }
+
+    if (method === 'POST') {
+      if (id !== 'job-stage05-v3' || !eligibility.eligible) {
+        return send(response, 409, {
+          statusCode: 409,
+          message: eligibility.eligible
+            ? 'Contact Discovery rerun is unavailable for this fixture.'
+            : 'Contact Discovery cannot be rerun now.',
+          error: 'Conflict',
+        });
+      }
+
+      const body = await readBody(request);
+      const run = startStage05Rerun(
+        id,
+        typeof body.idempotencyKey === 'string' ? body.idempotencyKey : '',
+      );
+      return send(response, 202, run);
+    }
   }
 
   const researchMatch = /^\/research\/([^/]+)$/.exec(path);

@@ -298,6 +298,8 @@ export type LaunchContext = {
   readonly latestPublishedRunId: string | null;
   readonly latestPublishedRunVersion: string | null;
   readonly queueSourceRunVersion: string | null;
+  /** An in-flight Contact Discovery run may replace this queue. */
+  readonly contactDiscoveryActiveRunId: string | null;
   readonly queueValidation: {
     readonly validated: boolean;
     readonly reason: string | null;

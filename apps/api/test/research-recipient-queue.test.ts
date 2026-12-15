@@ -138,6 +138,9 @@ type StoreOptions = {
   readonly results?: readonly ResultRow[];
   readonly settings?: readonly {
     readonly researchId: string;
+    readonly emailAccountId?: string | null;
+    readonly initialEmailSubject?: string | null;
+    readonly initialEmailBody?: string | null;
     readonly recipientQueueSourceRunId?: string | null;
   }[];
   readonly executions?: readonly {
@@ -175,9 +178,9 @@ function createStore(options: StoreOptions = {}) {
     const timestamp = new Date(Date.UTC(2026, 10, 27, 12, clock));
     settings.set(setting.researchId, {
       researchId: setting.researchId,
-      emailAccountId: null,
-      initialEmailSubject: null,
-      initialEmailBody: null,
+      emailAccountId: setting.emailAccountId ?? null,
+      initialEmailSubject: setting.initialEmailSubject ?? null,
+      initialEmailBody: setting.initialEmailBody ?? null,
       recipientQueueSourceRunId: setting.recipientQueueSourceRunId ?? null,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -912,6 +915,140 @@ describe('recipient queue preparation', () => {
     ]);
     expect(store.settings.get('research-1')?.recipientQueueSourceRunId).toBe(
       'run-2',
+    );
+  });
+
+  it('reconciles a rerun publication without duplicates and preserves communication settings', async () => {
+    const store = serviceFor({
+      runs: [
+        { id: 'run-1', researchId: 'research-1', publishedAt: PUBLISHED_AT },
+      ],
+      results: baseOptions().results,
+      settings: [
+        {
+          researchId: 'research-1',
+          emailAccountId: 'account-1',
+          initialEmailSubject: 'Synthetic subject',
+          initialEmailBody: 'Synthetic body',
+          recipientQueueSourceRunId: 'run-1',
+        },
+      ],
+    });
+    const { service } = store;
+
+    await service.prepareRecipientQueue('research-1');
+    const deletesBefore = store.calls.deleteMany;
+    const createsBefore = store.calls.createMany;
+
+    store.runs.set('run-2', {
+      id: 'run-2',
+      researchId: 'research-1',
+      publishedAt: new Date('2026-12-15T10:00:00.000Z'),
+    });
+    store.runs.get('run-1')!.publishedAt = null;
+    store.results.set(
+      'result-10',
+      accepted({
+        index: 0,
+        runId: 'run-2',
+        domain: 'alpha.test',
+        companyName: 'Alpha',
+        emails: [{ value: 'sales@alpha.test' }],
+      }),
+    );
+    store.results.set(
+      'result-11',
+      accepted({
+        index: 1,
+        runId: 'run-2',
+        domain: 'beta.test',
+        companyName: 'Beta',
+        emails: [{ value: 'hello@beta.test' }],
+      }),
+    );
+
+    const reconciled = await service.prepareRecipientQueue('research-1');
+
+    expect(reconciled.publication?.runId).toBe('run-2');
+    expect(store.calls.deleteMany).toBe(deletesBefore + 1);
+    expect(store.calls.createMany).toBe(createsBefore + 1);
+    expect([...store.recipients.values()]).toHaveLength(2);
+    expect(
+      new Set([...store.recipients.values()].map((row) => row.domain)).size,
+    ).toBe(2);
+    expect(
+      new Set([...store.recipients.values()].map((row) => row.primaryEmail))
+        .size,
+    ).toBe(2);
+    expect(
+      [...store.recipients.values()].every((row) => row.sourceRunId === 'run-2'),
+    ).toBe(true);
+    expect(store.settings.get('research-1')).toMatchObject({
+      emailAccountId: 'account-1',
+      initialEmailSubject: 'Synthetic subject',
+      initialEmailBody: 'Synthetic body',
+      recipientQueueSourceRunId: 'run-2',
+    });
+
+    await service.prepareRecipientQueue('research-1');
+    expect(store.calls.createMany).toBe(createsBefore + 1);
+    expect(store.calls.deleteMany).toBe(deletesBefore + 1);
+    expect([...store.recipients.values()]).toHaveLength(2);
+  });
+
+  it('keeps the previous queue when a newer rerun has not been published', async () => {
+    const store = serviceFor({
+      runs: [
+        { id: 'run-1', researchId: 'research-1', publishedAt: PUBLISHED_AT },
+      ],
+      results: baseOptions().results,
+      settings: [
+        {
+          researchId: 'research-1',
+          emailAccountId: 'account-1',
+          initialEmailSubject: 'Synthetic subject',
+          initialEmailBody: 'Synthetic body',
+          recipientQueueSourceRunId: 'run-1',
+        },
+      ],
+    });
+    const { service } = store;
+    await service.prepareRecipientQueue('research-1');
+    const before = [...store.recipients.values()].map((row) => ({
+      id: row.id,
+      sourceRunId: row.sourceRunId,
+      primaryEmail: row.primaryEmail,
+    }));
+
+    store.runs.set('run-2', {
+      id: 'run-2',
+      researchId: 'research-1',
+      publishedAt: null,
+    });
+    store.results.set(
+      'result-10',
+      accepted({
+        index: 10,
+        runId: 'run-2',
+        domain: 'gamma.test',
+        companyName: 'Gamma',
+        emails: [{ value: 'info@gamma.test' }],
+      }),
+    );
+
+    const queue = await service.prepareRecipientQueue('research-1');
+
+    expect(queue.publication?.runId).toBe('run-1');
+    expect([...store.recipients.values()]).toHaveLength(before.length);
+    expect(
+      [...store.recipients.values()].map((row) => ({
+        id: row.id,
+        sourceRunId: row.sourceRunId,
+        primaryEmail: row.primaryEmail,
+      })),
+    ).toEqual(before);
+    expect(store.settings.get('research-1')?.recipientQueueSourceRunId).toBe(
+      'run-1',
     );
   });
 

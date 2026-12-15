@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   fetchStage05Contacts,
+  type ContactDiscoveryRerunState,
   type Stage05Payload,
   type Stage05Result,
   type Stage05Run,
@@ -14,21 +15,55 @@ export type Stage05ContactsState =
   | { phase: 'loading' }
   | { phase: 'none' }
   | { phase: 'error'; message: string }
-  | { phase: 'running'; run: Stage05Run }
-  | { phase: 'failed'; run: Stage05Run; message: string }
+  | {
+      phase: 'running';
+      run: Stage05Run;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
+      retained: Stage05Result[];
+      excluded: Stage05Result[];
+    }
+  | {
+      phase: 'failed';
+      run: Stage05Run;
+      message: string;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
+      retained: Stage05Result[];
+      excluded: Stage05Result[];
+    }
   | {
       phase: 'completed';
       run: Stage05Run;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
       retained: Stage05Result[];
       excluded: Stage05Result[];
     };
 
 type LoadedStage05 =
-  | { phase: 'running'; run: Stage05Run }
-  | { phase: 'failed'; run: Stage05Run; message: string }
+  | {
+      phase: 'running';
+      run: Stage05Run;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
+      retained: Stage05Result[];
+      excluded: Stage05Result[];
+    }
+  | {
+      phase: 'failed';
+      run: Stage05Run;
+      message: string;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
+      retained: Stage05Result[];
+      excluded: Stage05Result[];
+    }
   | {
       phase: 'completed';
       run: Stage05Run;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
       retained: Stage05Result[];
       excluded: Stage05Result[];
     };
@@ -38,26 +73,31 @@ function failureMessage(failure: ApiFailure): string {
 }
 
 function splitResults(payload: Stage05Payload): LoadedStage05 {
+  const retained = payload.results.filter(
+    (result) => result.decision === 'ACCEPTED',
+  );
+  const excluded = payload.results.filter(
+    (result) => result.decision === 'EXCLUDED',
+  );
+  const base = {
+    run: payload.run,
+    publishedRun: payload.publishedRun,
+    rerun: payload.rerun,
+    retained,
+    excluded,
+  };
+
   if (payload.run.status === 'QUEUED' || payload.run.status === 'RUNNING') {
-    return { phase: 'running', run: payload.run };
+    return { phase: 'running', ...base };
   }
   if (payload.run.status === 'FAILED' || payload.run.status === 'INTERRUPTED') {
     return {
       phase: 'failed',
-      run: payload.run,
+      ...base,
       message: payload.run.error ?? 'Contact discovery did not complete.',
     };
   }
-  return {
-    phase: 'completed',
-    run: payload.run,
-    retained: payload.results.filter(
-      (result) => result.decision === 'ACCEPTED',
-    ),
-    excluded: payload.results.filter(
-      (result) => result.decision === 'EXCLUDED',
-    ),
-  };
+  return { phase: 'completed', ...base };
 }
 
 /**

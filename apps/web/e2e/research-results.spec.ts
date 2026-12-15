@@ -170,6 +170,12 @@ test('shows the automatic Stage 05 running state in Contacts', async ({
     page.getByText('Stage 05 Contact Discovery is running…'),
   ).toBeVisible();
   await expect(page.locator('.stage05-company')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Run Contact Discovery again' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByText(/No published Contact Discovery run exists yet/),
+  ).toBeVisible();
 });
 
 test('presents the versioned company workspace, offers, prices and contacts', async ({

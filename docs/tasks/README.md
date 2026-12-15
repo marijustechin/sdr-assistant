@@ -68,6 +68,7 @@ Rules:
 | SDR-018 | Contact Discovery V3 — simple source-backed contact discovery | DONE / HUMAN_APPROVED | [SDR-018-contact-discovery-v3.md](SDR-018-contact-discovery-v3.md) |
 | SDR-019 | Communication completion — product-aware repeat contact and replies | DONE / HUMAN_APPROVED | [SDR-019-communication-completion.md](SDR-019-communication-completion.md) |
 | SDR-020 | Research V2 candidate loss investigation and recovery | DONE / HUMAN_APPROVED | [SDR-020-research-v2-candidate-loss.md](SDR-020-research-v2-candidate-loss.md) |
+| SDR-021 | Contact Discovery rerun | DONE / HUMAN_APPROVED | [SDR-021-contact-discovery-rerun.md](SDR-021-contact-discovery-rerun.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -1361,3 +1362,15 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   regression fixture and recovery/verification tooling are preserved; temporary
   investigation artifacts were removed. Evidence:
   [SDR-020 §13](SDR-020-research-v2-candidate-loss.md#13-closure-2026-12-15).
+
+- 2026-12-15 — **SDR-021 closed `DONE / HUMAN_APPROVED`**: the owner accepted the explicit
+  Contact Discovery rerun operation, the server-enforced eligibility and concurrency guards,
+  the preserved publication/failure behavior, recipient reconciliation integration and the
+  Contacts confirmation/progress UI. The canonical proof passed with API **64 files / 577
+  tests** (5 skipped), Web `verify:web` **37 files / 293 tests**, and Playwright **87/87**.
+  The read-only Spanish diagnostic reconciled all 48 published results: 45 accepted → 27
+  PREPARED recipients, with the 18 missing accepted candidates all lacking a confirmed
+  usable email; the 3 excluded candidates never enter the queue. The real Spanish rerun was
+  not executed, and no paid provider call, communication activation, email send, schema
+  migration or production deployment occurred. Evidence:
+  [SDR-021 §20](SDR-021-contact-discovery-rerun.md#20-closure-2026-12-15).

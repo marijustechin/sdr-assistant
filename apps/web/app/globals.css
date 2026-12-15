@@ -516,6 +516,25 @@
     margin: 0;
   }
 
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: color-mix(in srgb, var(--text) 35%, transparent);
+  }
+
+  .confirm-dialog {
+    width: min(100%, 34rem);
+    margin: 0;
+  }
+
+  .confirm-dialog h3 {
+    margin-top: 0;
+  }
+
   /* ------------------------------------------------------------- buttons */
 
   .button {

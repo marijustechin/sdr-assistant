@@ -1,3 +1,4 @@
+export { rerunContactDiscovery } from './api/contact-discovery.server';
 export {
   fetchCommunicationOverview,
   requestAllMailboxChecks,

@@ -75,35 +75,54 @@ export async function GET(
       return jsonError('The Stage 05 run response is invalid.', 502);
     }
 
-    if (latestRun.status !== 'COMPLETED') {
-      return Response.json(
-        { run: latest.body, results: [] },
-        { status: 200, headers: { 'cache-control': 'no-store' } },
+    const [published, rerun] = await Promise.all([
+      upstreamJson(
+        `${apiUrl}/research/${encodeURIComponent(jobId)}/lead-qualification/published`,
+        request.signal,
+      ),
+      upstreamJson(
+        `${apiUrl}/research/${encodeURIComponent(jobId)}/contact-discovery/rerun`,
+        request.signal,
+      ),
+    ]);
+    if (!rerun.ok) {
+      return jsonError(
+        'Could not load Contact Discovery rerun availability.',
+        rerun.status,
       );
     }
 
-    const published = await upstreamJson(
-      `${apiUrl}/research/${encodeURIComponent(jobId)}/lead-qualification/published`,
-      request.signal,
-    );
-    if (published.status === 404) {
-      return jsonError('No published Stage 05 result exists.', 404);
-    }
-    if (!published.ok) {
+    if (published.status !== 404 && !published.ok) {
       return jsonError(
         'Could not load the published Stage 05 run.',
         published.status,
       );
     }
 
-    const run = published.body as { id?: unknown };
-    if (typeof run.id !== 'string') {
+    const publishedRun = published.status === 404 ? null : published.body;
+    const publishedId =
+      typeof publishedRun === 'object' &&
+      publishedRun !== null &&
+      'id' in publishedRun &&
+      typeof publishedRun.id === 'string'
+        ? publishedRun.id
+        : null;
+    if (publishedRun !== null && publishedId === null) {
       return jsonError('The published Stage 05 run response is invalid.', 502);
     }
+    if (latestRun.status === 'COMPLETED' && publishedId === null) {
+      return jsonError('No published Stage 05 result exists.', 404);
+    }
 
-    const resultBase = `${apiUrl}/lead-qualification-runs/${encodeURIComponent(run.id)}/results`;
+    const resultBase =
+      publishedId === null
+        ? null
+        : `${apiUrl}/lead-qualification-runs/${encodeURIComponent(publishedId)}/results`;
     const readDecision = (decision: 'ACCEPTED' | 'EXCLUDED') =>
       collectResultPages<{ id: string }>(async (cursor) => {
+        if (resultBase === null) {
+          return { items: [], nextCursor: null };
+        }
         const params = new URLSearchParams({
           decision,
           limit: '100',
@@ -132,15 +151,21 @@ export async function GET(
         };
       });
 
-    const [accepted, excluded] = await Promise.all([
-      readDecision('ACCEPTED'),
-      readDecision('EXCLUDED'),
-    ]);
+    let accepted: Array<{ id: string }> = [];
+    let excluded: Array<{ id: string }> = [];
+    if (publishedId !== null) {
+      [accepted, excluded] = await Promise.all([
+        readDecision('ACCEPTED'),
+        readDecision('EXCLUDED'),
+      ]);
+    }
 
     return Response.json(
       {
-        run: published.body,
+        run: latest.body,
         results: [...accepted, ...excluded],
+        publishedRun,
+        rerun: rerun.body,
       },
       { status: 200, headers: { 'cache-control': 'no-store' } },
     );

@@ -87,6 +87,14 @@ const payload: Stage05Payload = {
     ]),
     result('thermory.com', 'Thermory', 'EXCLUDED', []),
   ],
+  publishedRun: null,
+  rerun: {
+    eligible: false,
+    candidateCount: 3,
+    blockingReasons: [],
+    activeRunId: null,
+    publishedRunId: 'run-1',
+  },
 };
 
 describe('Stage 05 contacts browser model', () => {

@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -12,7 +14,9 @@ import {
   CONTACT_DISCOVERY_V3_PROMPT_VERSION,
   CONTACT_DISCOVERY_V3_VERSION,
   contactDiscoveryLimits,
+  contactDiscoveryV3RerunStartKey,
   contactDiscoveryV3StartKey,
+  isContactDiscoveryV3RerunStartKey,
   type ContactDiscoveryLimits,
 } from './contact-discovery.constants.js';
 import {
@@ -36,6 +40,7 @@ import type {
   ContactDiscoveryResultRecord,
   ContactDiscoveryRunRecord,
   ContactDiscoveryUsage,
+  ResearchRecord,
   SaveResultInput,
   SourceCompany,
 } from './contact-discovery.types.js';
@@ -55,6 +60,19 @@ export type StartOptions = {
   readonly idempotencyKey?: string;
   readonly trigger?: 'AUTO' | 'MANUAL';
   readonly autoStart?: boolean;
+};
+
+export type RerunOptions = {
+  readonly idempotencyKey?: string;
+  readonly autoStart?: boolean;
+};
+
+export type RerunStateView = {
+  readonly eligible: boolean;
+  readonly candidateCount: number;
+  readonly blockingReasons: string[];
+  readonly activeRunId: string | null;
+  readonly publishedRunId: string | null;
 };
 
 export type ListOptions = {
@@ -280,6 +298,7 @@ async function mapWithConcurrency<T, R>(
 
 @Injectable()
 export class ContactDiscoveryService {
+  private readonly logger = new Logger(ContactDiscoveryService.name);
   private readonly limits: ContactDiscoveryLimits;
 
   constructor(
@@ -288,6 +307,7 @@ export class ContactDiscoveryService {
     @Inject(CONTACT_DISCOVERY_COMPANY_RUNNER)
     private readonly runner: CompanyRunner,
     limits: ContactDiscoveryLimits = contactDiscoveryLimits(),
+    private readonly onRerunPublished?: (researchId: string) => Promise<void>,
   ) {
     this.limits = limits;
   }
@@ -358,6 +378,95 @@ export class ContactDiscoveryService {
     }
 
     if (options.autoStart !== false) {
+      void this.execute(run.id).catch(() => undefined);
+    }
+
+    return runView(run);
+  }
+
+  async getRerunState(researchId: string): Promise<RerunStateView> {
+    const research = await this.store.findResearch(researchId);
+    if (research === null) throw new NotFoundException('Research not found.');
+
+    return this.buildRerunState(research);
+  }
+
+  async rerun(
+    researchId: string,
+    options: RerunOptions = {},
+  ): Promise<RunView> {
+    const research = await this.store.findResearch(researchId);
+    if (research === null) throw new NotFoundException('Research not found.');
+
+    if (research.status !== 'COMPLETED') {
+      throw new ConflictException(
+        'Contact Discovery can be rerun only after the research has completed.',
+      );
+    }
+
+    let source: ReturnType<typeof parseResearchSource>;
+    try {
+      source = parseResearchSource(research, this.limits.maxCompaniesPerRun);
+    } catch (error) {
+      if (error instanceof ContactDiscoveryInputError) {
+        throw new UnprocessableEntityException({
+          code: error.code,
+          message: error.message,
+        });
+      }
+      throw error;
+    }
+
+    const idempotencyKey =
+      options.idempotencyKey?.trim() || randomUUID();
+    if (idempotencyKey.length > 200) {
+      throw new BadRequestException(
+        'The rerun idempotency key must be at most 200 characters.',
+      );
+    }
+
+    const startKey = contactDiscoveryV3RerunStartKey(
+      researchId,
+      idempotencyKey,
+    );
+    const existing = await this.store.findRunByStartKey(researchId, startKey);
+    if (existing !== null) {
+      if (
+        options.autoStart !== false &&
+        existing.status === 'QUEUED'
+      ) {
+        void this.execute(existing.id).catch(() => undefined);
+      }
+      return runView(existing);
+    }
+
+    const state = await this.buildRerunState(research, source);
+    if (!state.eligible) {
+      throw new ConflictException(
+        this.rerunBlockMessage(state.blockingReasons[0] ?? null),
+      );
+    }
+
+    // The store repeats the eligibility checks inside a transaction that locks
+    // the research row. This is the race fence against first-contact start and
+    // another concurrent rerun.
+    const run = await this.store.createRerunRun({
+      researchId,
+      trigger: 'MANUAL',
+      targetCountry: source.targetCountry,
+      qualificationVersion: CONTACT_DISCOVERY_V3_VERSION,
+      policyVersion: CONTACT_DISCOVERY_V3_POLICY_VERSION,
+      promptVersion: CONTACT_DISCOVERY_V3_PROMPT_VERSION,
+      inputFingerprint: source.inputFingerprint,
+      sourceResultSchemaVersion: source.resultSchemaVersion,
+      companyCount: source.companies.length,
+      startKey,
+    });
+
+    if (
+      options.autoStart !== false &&
+      (run.status === 'QUEUED' || run.status === 'INTERRUPTED')
+    ) {
       void this.execute(run.id).catch(() => undefined);
     }
 
@@ -581,6 +690,19 @@ export class ContactDiscoveryService {
       );
       if (!completed) throw new LostLeaseError();
 
+      if (
+        isContactDiscoveryV3RerunStartKey(run.startKey) &&
+        this.onRerunPublished !== undefined
+      ) {
+        try {
+          await this.onRerunPublished(run.researchId);
+        } catch {
+          this.logger.warn(
+            `Recipient queue reconciliation after Contact Discovery rerun failed for research ${run.researchId}. The published run remains available and the queue will be reconciled on the next read.`,
+          );
+        }
+      }
+
       const current = await this.store.findRun(run.id);
       return runView(current ?? run);
     } catch (error) {
@@ -603,6 +725,63 @@ export class ContactDiscoveryService {
       throw error;
     } finally {
       clearInterval(heartbeat);
+    }
+  }
+
+  private async buildRerunState(
+    research: ResearchRecord,
+    parsedSource?: ReturnType<typeof parseResearchSource>,
+  ): Promise<RerunStateView> {
+    const blockingReasons: string[] = [];
+    let candidateCount = 0;
+
+    if (research.status !== 'COMPLETED') {
+      blockingReasons.push('RESEARCH_NOT_COMPLETED');
+    }
+
+    try {
+      const source =
+        parsedSource ??
+        parseResearchSource(research, this.limits.maxCompaniesPerRun);
+      candidateCount = source.companies.length;
+    } catch (error) {
+      if (!(error instanceof ContactDiscoveryInputError)) throw error;
+      blockingReasons.push('RESEARCH_CANDIDATES_INVALID');
+    }
+
+    const [published, active, firstContact] = await Promise.all([
+      this.store.findPublishedRun(research.id),
+      this.store.findActiveRun(research.id),
+      this.store.findFirstContactExecution(research.id),
+    ]);
+
+    if (published === null) blockingReasons.push('PUBLISHED_RUN_MISSING');
+    if (active !== null) blockingReasons.push('CONTACT_DISCOVERY_ACTIVE');
+    if (firstContact !== null) blockingReasons.push('FIRST_CONTACT_EXISTS');
+
+    return {
+      eligible: blockingReasons.length === 0,
+      candidateCount,
+      blockingReasons,
+      activeRunId: active?.id ?? null,
+      publishedRunId: published?.id ?? null,
+    };
+  }
+
+  private rerunBlockMessage(reason: string | null): string {
+    switch (reason) {
+      case 'RESEARCH_NOT_COMPLETED':
+        return 'Contact Discovery can be rerun only after the research has completed.';
+      case 'RESEARCH_CANDIDATES_INVALID':
+        return 'The research does not contain valid Contact Discovery candidates.';
+      case 'PUBLISHED_RUN_MISSING':
+        return 'A published Contact Discovery run is required before rerunning.';
+      case 'CONTACT_DISCOVERY_ACTIVE':
+        return 'An active Contact Discovery run already exists for this research.';
+      case 'FIRST_CONTACT_EXISTS':
+        return 'Contact Discovery cannot be rerun after first-contact communication has started.';
+      default:
+        return 'Contact Discovery cannot be rerun for this research.';
     }
   }
 }

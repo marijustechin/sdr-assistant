@@ -595,6 +595,15 @@ export class FirstContactService {
       );
     }
 
+    if (
+      context.contactDiscoveryActiveRunId !== null &&
+      context.contactDiscoveryActiveRunId !== undefined
+    ) {
+      throw new ConflictException(
+        'Contact Discovery is running for this research; wait for it to complete before starting first contact.',
+      );
+    }
+
     if (!isPolicyConfiguredFor(this.policy, context.research.id)) {
       throw new ConflictException(
         'No approved jurisdiction-specific sending policy is configured, so first contact cannot start.',
@@ -662,6 +671,13 @@ export class FirstContactService {
       !reasons.includes(context.queueValidation.reason)
     ) {
       reasons.push(context.queueValidation.reason);
+    }
+
+    if (
+      context.contactDiscoveryActiveRunId !== null &&
+      context.contactDiscoveryActiveRunId !== undefined
+    ) {
+      reasons.push('CONTACT_DISCOVERY_ACTIVE');
     }
 
     if (!isPolicyConfiguredFor(this.policy, context.research.id)) {

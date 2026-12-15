@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { ConflictException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   CONTACT_DISCOVERY_V3_VERSION,
   contactDiscoveryLimits,
+  contactDiscoveryV3RerunStartKey,
   contactDiscoveryV3StartKey,
 } from '../../src/modules/contact-discovery/contact-discovery.constants.js';
 import type {
@@ -13,6 +15,7 @@ import type {
   RunCounts,
 } from '../../src/modules/contact-discovery/contact-discovery.repository.js';
 import { ContactDiscoveryService } from '../../src/modules/contact-discovery/contact-discovery.service.js';
+import { parseResearchSource } from '../../src/modules/contact-discovery/contact-discovery.source.js';
 import type {
   CompanyRunResult,
   ContactDiscoveryResultRecord,
@@ -29,6 +32,8 @@ class InMemoryStore implements ContactDiscoveryStore {
   results = new Map<string, ContactDiscoveryResultRecord>();
   research: ResearchRecord | null;
   nextRun = 1;
+  firstContactExecution: { id: string; status: string } | null = null;
+  private rerunQueue: Promise<void> = Promise.resolve();
 
   constructor(research: ResearchRecord | null) {
     this.research = research;
@@ -92,6 +97,12 @@ class InMemoryStore implements ContactDiscoveryStore {
     );
   }
 
+  async findFirstContactExecution(
+    researchId: string,
+  ): Promise<{ readonly id: string; readonly status: string } | null> {
+    return this.firstContactExecution ?? null;
+  }
+
   async createRun(input: CreateRunInput): Promise<ContactDiscoveryRunRecord> {
     const now = new Date();
     const run: ContactDiscoveryRunRecord = {
@@ -122,6 +133,51 @@ class InMemoryStore implements ContactDiscoveryStore {
     };
     this.runs.set(run.id, run);
     return run;
+  }
+
+  async createRerunRun(
+    input: CreateRunInput,
+  ): Promise<ContactDiscoveryRunRecord> {
+    const previous = this.rerunQueue;
+    let release = (): void => undefined;
+    this.rerunQueue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+
+    try {
+      if (input.startKey === null) {
+        throw new ConflictException('A rerun requires an idempotency key.');
+      }
+
+      const existing = await this.findRunByStartKey(
+        input.researchId,
+        input.startKey,
+      );
+      if (existing !== null) return existing;
+
+      if ((await this.findActiveRun(input.researchId)) !== null) {
+        throw new ConflictException(
+          'An active Contact Discovery run already exists for this research.',
+        );
+      }
+
+      if (this.firstContactExecution !== null) {
+        throw new ConflictException(
+          'Contact Discovery cannot be rerun after first-contact communication has started.',
+        );
+      }
+
+      if ((await this.findPublishedRun(input.researchId)) === null) {
+        throw new ConflictException(
+          'A published Contact Discovery run is required before rerunning.',
+        );
+      }
+
+      return this.createRun(input);
+    } finally {
+      release();
+    }
   }
 
   async claimRun(id: string, _token: string, _leaseMs: number): Promise<boolean> {
@@ -208,6 +264,19 @@ class InMemoryStore implements ContactDiscoveryStore {
     const run = this.runs.get(id);
     if (run === undefined) return false;
     const now = new Date();
+    for (const existing of this.runs.values()) {
+      if (
+        existing.researchId === run.researchId &&
+        existing.id !== id &&
+        existing.publishedAt !== null
+      ) {
+        this.runs.set(existing.id, {
+          ...existing,
+          publishedAt: null,
+          supersededAt: now,
+        });
+      }
+    }
     this.runs.set(id, {
       ...run,
       ...counts,
@@ -323,6 +392,7 @@ function success(company: SourceCompany, confirmed: boolean): CompanyRunResult {
 function service(
   store: InMemoryStore,
   run: (input: { company: SourceCompany }) => Promise<CompanyRunResult>,
+  onRerunPublished?: (researchId: string) => Promise<void>,
 ): ContactDiscoveryService {
   return new ContactDiscoveryService(
     store,
@@ -331,7 +401,33 @@ function service(
       CONTACT_DISCOVERY_LEASE_MS: '1000',
       CONTACT_DISCOVERY_HEARTBEAT_MS: '1000',
     } as NodeJS.ProcessEnv),
+    onRerunPublished,
   );
+}
+
+function researchWithCompanies(
+  companies: readonly {
+    readonly name: string;
+    readonly website: string;
+    readonly classification: string;
+  }[],
+): ResearchRecord {
+  return {
+    ...research(),
+    result: {
+      schemaVersion: 2,
+      summary: companies
+        .map((company) => `${company.name} — Latvia`)
+        .join('\n'),
+      companies: companies.map((company) => ({
+        name: company.name,
+        website: company.website,
+        country: 'Latvia',
+        proposedRelevance: company.classification,
+        evidenceUrls: [`https://${company.website}/`],
+      })),
+    },
+  };
 }
 
 describe('Contact Discovery V3 run service', () => {
@@ -517,5 +613,302 @@ describe('Contact Discovery V3 run service', () => {
       'SOURCE_VERSION_NOT_VALIDATED',
     );
   });
-});
 
+  it('reruns with a fresh identity and all updated candidates while preserving the previous publication', async () => {
+    const store = new InMemoryStore(research());
+    const reconcile = vi.fn(async () => undefined);
+    const svc = service(
+      store,
+      runner((company) => success(company, true)),
+      reconcile,
+    );
+
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+    const previousFingerprint = initial.inputFingerprint;
+
+    store.research = researchWithCompanies([
+      {
+        name: 'Alpha 0',
+        website: 'alpha0.example',
+        classification: 'EXACT_PRODUCT',
+      },
+      {
+        name: 'Alpha 1',
+        website: 'alpha1.example',
+        classification: 'UNKNOWN',
+      },
+      {
+        name: 'Alpha 2',
+        website: 'alpha2.example',
+        classification: 'PRODUCT_CATEGORY',
+      },
+    ]);
+
+    const rerun = await svc.rerun('research-1', {
+      idempotencyKey: 'rerun-one',
+      autoStart: false,
+    });
+
+    expect(rerun.id).not.toBe(initial.id);
+    expect(rerun.inputFingerprint).not.toBe(previousFingerprint);
+    expect(rerun.inputFingerprint).toBe(
+      parseResearchSource(store.research!, 2_000).inputFingerprint,
+    );
+    expect(rerun.companyCount).toBe(3);
+    expect(store.runs.get(rerun.id)?.startKey).toBe(
+      contactDiscoveryV3RerunStartKey('research-1', 'rerun-one'),
+    );
+
+    const completed = await svc.execute(rerun.id);
+
+    expect(completed.status).toBe('COMPLETED');
+    expect(completed.processedCount).toBe(3);
+    expect(completed.publishedAt).not.toBeNull();
+
+    const previous = store.runs.get(initial.id);
+    expect(previous).toEqual(
+      expect.objectContaining({
+        status: 'COMPLETED',
+        publishedAt: null,
+      }),
+    );
+    expect(previous?.supersededAt).not.toBeNull();
+    expect(await store.findResultsForRun(initial.id)).toHaveLength(2);
+    expect(await store.findResultsForRun(rerun.id)).toHaveLength(3);
+    expect(await store.findPublishedRun('research-1')).toMatchObject({
+      id: rerun.id,
+      status: 'COMPLETED',
+    });
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(reconcile).toHaveBeenCalledWith('research-1');
+  });
+
+  it('turns concurrent duplicate rerun requests into one execution', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, true)));
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+
+    store.research = researchWithCompanies([
+      {
+        name: 'Alpha 0',
+        website: 'alpha0.example',
+        classification: 'EXACT_PRODUCT',
+      },
+      {
+        name: 'Alpha 1',
+        website: 'alpha1.example',
+        classification: 'UNKNOWN',
+      },
+      {
+        name: 'Alpha 2',
+        website: 'alpha2.example',
+        classification: 'PRODUCT_CATEGORY',
+      },
+    ]);
+
+    const [first, second] = await Promise.all([
+      svc.rerun('research-1', {
+        idempotencyKey: 'same-request',
+        autoStart: false,
+      }),
+      svc.rerun('research-1', {
+        idempotencyKey: 'same-request',
+        autoStart: false,
+      }),
+    ]);
+
+    expect(first.id).toBe(second.id);
+    expect(store.runs.size).toBe(2);
+
+    await expect(
+      svc.rerun('research-1', {
+        idempotencyKey: 'different-request',
+        autoStart: false,
+      }),
+    ).rejects.toThrow(/active Contact Discovery run/i);
+    expect(store.runs.size).toBe(2);
+  });
+
+  it('lets only one of two concurrent rerun requests create an execution', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, true)));
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+
+    const results = await Promise.allSettled([
+      svc.rerun('research-1', {
+        idempotencyKey: 'concurrent-a',
+        autoStart: false,
+      }),
+      svc.rerun('research-1', {
+        idempotencyKey: 'concurrent-b',
+        autoStart: false,
+      }),
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(
+      1,
+    );
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(
+      1,
+    );
+    expect(store.runs.size).toBe(2);
+  });
+
+  it('rejects a rerun while a Contact Discovery run is active', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, true)));
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+
+    await store.createRun({
+      researchId: 'research-1',
+      trigger: 'AUTO',
+      targetCountry: 'Latvia',
+      qualificationVersion: CONTACT_DISCOVERY_V3_VERSION,
+      policyVersion: 'contact-discovery-v3-policy-v1',
+      promptVersion: 'contact-discovery-v3-prompt-v1',
+      inputFingerprint: 'active',
+      sourceResultSchemaVersion: 2,
+      companyCount: 2,
+      startKey: 'active-run',
+    });
+
+    await expect(
+      svc.rerun('research-1', {
+        idempotencyKey: 'while-active',
+        autoStart: false,
+      }),
+    ).rejects.toThrow(/active Contact Discovery run/i);
+    expect(store.runs.size).toBe(2);
+  });
+
+  it('rejects a rerun after a first-contact execution exists', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, true)));
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+
+    store.firstContactExecution = { id: 'execution-1', status: 'COMPLETED' };
+
+    await expect(
+      svc.rerun('research-1', {
+        idempotencyKey: 'after-communication',
+        autoStart: false,
+      }),
+    ).rejects.toThrow(/after first-contact communication/i);
+
+    const state = await svc.getRerunState('research-1');
+    expect(state.eligible).toBe(false);
+    expect(state.blockingReasons).toContain('FIRST_CONTACT_EXISTS');
+    expect(state.candidateCount).toBe(2);
+    expect(state.publishedRunId).toBe(initial.id);
+    expect(store.runs.size).toBe(1);
+  });
+
+  it('preserves the previous publication on failure and allows a safe retry', async () => {
+    const store = new InMemoryStore(research());
+    const reconcile = vi.fn(async () => undefined);
+    const svc = service(
+      store,
+      runner((company) => success(company, true)),
+      reconcile,
+    );
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+
+    store.research = researchWithCompanies([
+      {
+        name: 'Alpha 0',
+        website: 'alpha0.example',
+        classification: 'EXACT_PRODUCT',
+      },
+      {
+        name: 'Alpha 1',
+        website: 'alpha1.example',
+        classification: 'UNKNOWN',
+      },
+      {
+        name: 'Alpha 2',
+        website: 'alpha2.example',
+        classification: 'PRODUCT_CATEGORY',
+      },
+    ]);
+
+    const failed = await svc.rerun('research-1', {
+      idempotencyKey: 'first-rerun',
+      autoStart: false,
+    });
+
+    store.research = researchWithCompanies([
+      {
+        name: 'Alpha 0',
+        website: 'alpha0.example',
+        classification: 'EXACT_PRODUCT',
+      },
+      {
+        name: 'Alpha 1',
+        website: 'alpha1.example',
+        classification: 'UNKNOWN',
+      },
+      {
+        name: 'Alpha 2',
+        website: 'alpha2.example',
+        classification: 'PRODUCT_CATEGORY',
+      },
+      {
+        name: 'Alpha 3',
+        website: 'alpha3.example',
+        classification: 'PRODUCT_CATEGORY',
+      },
+    ]);
+
+    await expect(svc.execute(failed.id)).rejects.toThrow(
+      /input changed after the run was created/i,
+    );
+
+    expect(store.runs.get(failed.id)?.status).toBe('FAILED');
+    expect(await store.findPublishedRun('research-1')).toMatchObject({
+      id: initial.id,
+      status: 'COMPLETED',
+    });
+    expect(await store.findResultsForRun(initial.id)).toHaveLength(2);
+    expect(reconcile).not.toHaveBeenCalled();
+
+    const retry = await svc.rerun('research-1', {
+      idempotencyKey: 'safe-retry',
+      autoStart: false,
+    });
+    expect(retry.id).not.toBe(failed.id);
+    expect(retry.companyCount).toBe(4);
+    const completed = await svc.execute(retry.id);
+    expect(completed.status).toBe('COMPLETED');
+    expect(completed.processedCount).toBe(4);
+    expect(reconcile).toHaveBeenCalledTimes(1);
+    expect(store.runs.get(failed.id)?.status).toBe('FAILED');
+    expect(await store.findResultsForRun(failed.id)).toEqual([]);
+  });
+
+  it('keeps the canonical initial start and its result while a rerun exists', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, true)));
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+
+    const rerun = await svc.rerun('research-1', {
+      idempotencyKey: 'one-rerun',
+      autoStart: false,
+    });
+    await svc.execute(rerun.id);
+
+    const canonical = await svc.start('research-1', { autoStart: false });
+    expect(canonical.id).toBe(initial.id);
+    expect(canonical.status).toBe('COMPLETED');
+    await expect(svc.resume(initial.id)).rejects.toThrow(
+      /completed run cannot be resumed/i,
+    );
+    expect(store.runs.size).toBe(2);
+  });
+});

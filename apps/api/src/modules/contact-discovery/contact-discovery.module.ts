@@ -5,6 +5,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { llmChat } from '../platform/llm/llm-chat.js';
 import { scrapePage } from '../platform/scrape/firecrawl.js';
 import { searchExa } from '../platform/search/exa-search.js';
+import { ResearchCommunicationModule } from '../research-communication/research-communication.module.js';
+import { ResearchCommunicationService } from '../research-communication/research-communication.service.js';
 import {
   ContactDiscoveryAutomationService,
   CONTACT_DISCOVERY_RUNTIME,
@@ -26,7 +28,7 @@ import {
 const LIMITS = contactDiscoveryLimits();
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, ResearchCommunicationModule],
   controllers: [ContactDiscoveryController],
   providers: [
     {
@@ -66,9 +68,24 @@ const LIMITS = contactDiscoveryLimits();
     },
     {
       provide: ContactDiscoveryService,
-      useFactory: (store: ContactDiscoveryStore, runner: CompanyRunner) =>
-        new ContactDiscoveryService(store, runner, LIMITS),
-      inject: [CONTACT_DISCOVERY_STORE, CONTACT_DISCOVERY_COMPANY_RUNNER],
+      useFactory: (
+        store: ContactDiscoveryStore,
+        runner: CompanyRunner,
+        reconciliation: ResearchCommunicationService,
+      ) =>
+        new ContactDiscoveryService(
+          store,
+          runner,
+          LIMITS,
+          async (researchId) => {
+            await reconciliation.prepareRecipientQueue(researchId);
+          },
+        ),
+      inject: [
+        CONTACT_DISCOVERY_STORE,
+        CONTACT_DISCOVERY_COMPANY_RUNNER,
+        ResearchCommunicationService,
+      ],
     },
     {
       provide: CONTACT_DISCOVERY_RUNTIME,

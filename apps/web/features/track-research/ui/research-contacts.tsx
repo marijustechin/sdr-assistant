@@ -1,14 +1,25 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 
 import type {
+  ContactDiscoveryRerunState,
+  Stage05Result,
   Stage05Address,
   Stage05Email,
   Stage05Phone,
   Stage05Registration,
 } from '@/entities/research/client';
+import { toast } from '@/shared/lib/toast';
 
+import { rerunContactDiscoveryAction } from '../api/rerun-contact-discovery-action';
 import {
   buildStage05Rows,
   filterStage05Rows,
@@ -189,22 +200,25 @@ function CompanyDetails({ row }: { row: Stage05CompanyRow }) {
   );
 }
 
-type CompletedState = Extract<Stage05ContactsState, { phase: 'completed' }>;
-
-function CompletedContacts({ state }: { state: CompletedState }) {
+function ContactsResults({
+  retained,
+  excluded,
+}: {
+  retained: readonly Stage05Result[];
+  excluded: readonly Stage05Result[];
+}) {
   const id = useId();
   const [view, setView] = useState<'retained' | 'excluded'>('retained');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
 
   const totals = useMemo(
-    () => stage05Totals(state.retained, state.excluded),
-    [state.retained, state.excluded],
+    () => stage05Totals(retained, excluded),
+    [retained, excluded],
   );
   const rows = useMemo(
-    () =>
-      buildStage05Rows(view === 'retained' ? state.retained : state.excluded),
-    [view, state.retained, state.excluded],
+    () => buildStage05Rows(view === 'retained' ? retained : excluded),
+    [view, retained, excluded],
   );
   const filtered = useMemo(() => filterStage05Rows(rows, query), [rows, query]);
   const pageData = stage05Page(filtered, page, PAGE_SIZE);
@@ -215,18 +229,7 @@ function CompletedContacts({ state }: { state: CompletedState }) {
   }
 
   return (
-    <section className="card" aria-labelledby={`${id}-heading`}>
-      <div className="card-header">
-        <div>
-          <h2 id={`${id}-heading`}>Contacts</h2>
-          <p className="muted stage05-run-line">
-            Stage 05 Contact Discovery ·{' '}
-            <span className="stage05-status">{state.run.status}</span>
-          </p>
-        </div>
-        <span className="muted">Published contact discovery</span>
-      </div>
-
+    <>
       <dl className="contact-totals">
         <div>
           <dt>Retained companies</dt>
@@ -389,14 +392,161 @@ function CompletedContacts({ state }: { state: CompletedState }) {
           </button>
         </nav>
       )}
-    </section>
+    </>
+  );
+}
+
+const RERUN_BLOCKING_LABELS: Record<string, string> = {
+  RESEARCH_NOT_COMPLETED: 'The research has not completed.',
+  RESEARCH_CANDIDATES_INVALID:
+    'The research does not contain valid Contact Discovery candidates.',
+  PUBLISHED_RUN_MISSING: 'No published Contact Discovery run exists yet.',
+  CONTACT_DISCOVERY_ACTIVE: 'A Contact Discovery run is already in progress.',
+  FIRST_CONTACT_EXISTS:
+    'Communication has started for this research, so Contact Discovery can no longer be rerun.',
+};
+
+function rerunBlockingLabel(reason: string): string {
+  return RERUN_BLOCKING_LABELS[reason] ?? reason;
+}
+
+function newRerunIdempotencyKey(): string {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function RerunControl({
+  researchId,
+  rerun,
+  onStarted,
+}: {
+  researchId: string;
+  rerun: ContactDiscoveryRerunState;
+  onStarted: () => void;
+}) {
+  const id = useId();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const blocked = !rerun.eligible;
+
+  useEffect(() => {
+    if (!confirmOpen) return;
+
+    cancelRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent): void {
+      if (event.key === 'Escape' && !pending) {
+        setConfirmOpen(false);
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmOpen, pending]);
+
+  function confirm(): void {
+    if (blocked || pending || inFlight.current) return;
+
+    inFlight.current = true;
+    startTransition(async () => {
+      const result = await rerunContactDiscoveryAction(
+        researchId,
+        newRerunIdempotencyKey(),
+      );
+      inFlight.current = false;
+
+      if (!result.ok) {
+        toast.error('Could not start Contact Discovery again', {
+          description: result.message,
+        });
+        return;
+      }
+
+      setConfirmOpen(false);
+      toast.success('Contact Discovery rerun started');
+      onStarted();
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className="button small"
+        disabled={blocked || pending}
+        aria-busy={pending}
+        aria-haspopup="dialog"
+        onClick={() => setConfirmOpen(true)}
+      >
+        Run Contact Discovery again
+      </button>
+      {blocked && (
+        <p className="hint">
+          Rerun unavailable:{' '}
+          {rerun.blockingReasons.length === 0
+            ? 'Contact Discovery cannot be rerun for this research.'
+            : rerun.blockingReasons.map(rerunBlockingLabel).join(' ')}
+        </p>
+      )}
+      {confirmOpen && (
+        <div className="dialog-backdrop">
+          <div
+            className="card confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${id}-title`}
+            aria-describedby={`${id}-description`}
+          >
+            <h3 id={`${id}-title`}>Run Contact Discovery again?</h3>
+            <p id={`${id}-description`}>
+              All {rerun.candidateCount} research candidates will be processed
+              again. This may incur additional API costs.
+            </p>
+            <p>
+              Existing results will remain available until the new run completes
+              successfully. The prepared recipient list will then be updated.
+            </p>
+            <div className="actions">
+              <button
+                ref={cancelRef}
+                type="button"
+                className="button secondary"
+                disabled={pending}
+                onClick={() => setConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button"
+                disabled={pending || blocked}
+                aria-busy={pending}
+                onClick={confirm}
+              >
+                {pending ? 'Starting…' : 'Run again'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
 export function ResearchContacts({
+  researchId,
   state,
   onRetry,
 }: {
+  researchId: string;
   state: Stage05ContactsState;
   onRetry: () => void;
 }) {
@@ -434,30 +584,91 @@ export function ResearchContacts({
     );
   }
 
-  if (state.phase === 'running') {
-    return (
-      <section className="card">
-        <h2>Contacts</h2>
-        <p role="status">
-          Stage 05 Contact Discovery is {state.run.status.toLowerCase()}…
-        </p>
-      </section>
-    );
-  }
+  const active =
+    state.run.status === 'QUEUED' || state.run.status === 'RUNNING';
+  const hasPublishedResults = state.publishedRun !== null;
+  const progressPercent =
+    state.run.companyCount > 0
+      ? Math.min(
+          100,
+          Math.round((state.run.processedCount / state.run.companyCount) * 100),
+        )
+      : 0;
 
-  if (state.phase === 'failed') {
-    return (
-      <section className="card">
-        <h2>Contacts</h2>
-        <p className="form-error" role="alert">
-          Stage 05 Contact Discovery failed: {state.message}
-        </p>
-        <button type="button" className="button secondary" onClick={onRetry}>
-          Check again
-        </button>
-      </section>
-    );
-  }
+  return (
+    <section className="card">
+      <div className="card-header">
+        <div>
+          <h2>Contacts</h2>
+          <p className="muted stage05-run-line">
+            Stage 05 Contact Discovery ·{' '}
+            <span className="stage05-status">
+              {state.run.status.toLowerCase()}
+            </span>
+          </p>
+        </div>
+        <div className="actions">
+          <RerunControl
+            researchId={researchId}
+            rerun={state.rerun}
+            onStarted={onRetry}
+          />
+        </div>
+      </div>
 
-  return <CompletedContacts state={state} />;
+      {active && (
+        <div>
+          <p role="status" aria-live="polite">
+            Stage 05 Contact Discovery is {state.run.status.toLowerCase()}…
+          </p>
+          <p className="hint">
+            {state.run.processedCount} of {state.run.companyCount} companies
+            processed.
+          </p>
+          <progress
+            className="w-full"
+            max={Math.max(1, state.run.companyCount)}
+            value={state.run.processedCount}
+            aria-label="Contact Discovery progress"
+          >
+            {progressPercent}%
+          </progress>
+        </div>
+      )}
+
+      {state.phase === 'failed' && (
+        <div>
+          <p className="form-error" role="alert">
+            Stage 05 Contact Discovery failed: {state.message}
+          </p>
+          <button type="button" className="button secondary" onClick={onRetry}>
+            Check again
+          </button>
+        </div>
+      )}
+
+      {!active && state.phase === 'completed' && hasPublishedResults && (
+        <p className="muted">Published contact discovery</p>
+      )}
+
+      {active && hasPublishedResults && (
+        <p className="hint">
+          Previous published results remain available until the new run
+          completes. The prepared recipient queue and communication settings are
+          preserved.
+        </p>
+      )}
+
+      {state.phase === 'failed' && hasPublishedResults && (
+        <p className="hint">
+          The previous published results, prepared recipient queue and
+          communication settings were preserved.
+        </p>
+      )}
+
+      {hasPublishedResults ? (
+        <ContactsResults retained={state.retained} excluded={state.excluded} />
+      ) : null}
+    </section>
+  );
 }

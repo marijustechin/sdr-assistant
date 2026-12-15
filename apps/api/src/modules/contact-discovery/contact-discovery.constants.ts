@@ -14,6 +14,8 @@ export const CONTACT_DISCOVERY_V3_PROMPT_VERSION =
 export const CONTACT_DISCOVERY_V3_CONTRACT_VERSION = 4;
 export const CONTACT_DISCOVERY_V3_START_KEY_PREFIX =
   'stage05:contact-discovery-v3.1:';
+export const CONTACT_DISCOVERY_V3_RERUN_START_KEY_PREFIX =
+  'stage05:contact-discovery-v3.1-rerun:';
 export const STAGE05_PENDING_STAGE = '05-contact-discovery-pending';
 
 /** Consumer-side check shared by Communication and First Contact. */
@@ -25,6 +27,22 @@ export function isCommunicationValidatedVersion(
 
 export function contactDiscoveryV3StartKey(researchId: string): string {
   return `${CONTACT_DISCOVERY_V3_START_KEY_PREFIX}${researchId}`;
+}
+
+export function contactDiscoveryV3RerunStartKey(
+  researchId: string,
+  idempotencyKey: string,
+): string {
+  return `${CONTACT_DISCOVERY_V3_RERUN_START_KEY_PREFIX}${researchId}:${idempotencyKey}`;
+}
+
+export function isContactDiscoveryV3RerunStartKey(
+  startKey: string | null,
+): boolean {
+  return (
+    startKey !== null &&
+    startKey.startsWith(CONTACT_DISCOVERY_V3_RERUN_START_KEY_PREFIX)
+  );
 }
 
 export type ContactDiscoveryLimits = {

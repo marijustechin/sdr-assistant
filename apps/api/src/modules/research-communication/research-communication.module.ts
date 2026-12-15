@@ -15,5 +15,6 @@ import { ResearchCommunicationService } from './research-communication.service.j
     ResearchAttachmentsService,
     CommunicationOverviewService,
   ],
+  exports: [ResearchCommunicationService],
 })
 export class ResearchCommunicationModule {}

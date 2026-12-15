@@ -116,10 +116,22 @@ export const stage05RunSchema = z
   })
   .passthrough();
 
+export const contactDiscoveryRerunStateSchema = z
+  .object({
+    eligible: z.boolean(),
+    candidateCount: z.number(),
+    blockingReasons: z.array(z.string()),
+    activeRunId: z.string().nullable(),
+    publishedRunId: z.string().nullable(),
+  })
+  .passthrough();
+
 export const stage05PayloadSchema = z
   .object({
     run: stage05RunSchema,
     results: z.array(stage05ResultSchema),
+    publishedRun: stage05RunSchema.nullable(),
+    rerun: contactDiscoveryRerunStateSchema,
   })
   .passthrough();
 
@@ -131,3 +143,6 @@ export type ContactDiscoveryView = z.infer<typeof contactDiscoverySchema>;
 export type Stage05Result = z.infer<typeof stage05ResultSchema>;
 export type Stage05Run = z.infer<typeof stage05RunSchema>;
 export type Stage05Payload = z.infer<typeof stage05PayloadSchema>;
+export type ContactDiscoveryRerunState = z.infer<
+  typeof contactDiscoveryRerunStateSchema
+>;

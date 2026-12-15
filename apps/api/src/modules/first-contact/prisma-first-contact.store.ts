@@ -403,7 +403,13 @@ export class PrismaFirstContactStore implements FirstContactStore {
       throw new NotFoundException(`Research ${researchId} not found`);
     }
 
-    const [settings, execution, recipientCount, latestRun] = await Promise.all([
+    const [
+      settings,
+      execution,
+      recipientCount,
+      latestRun,
+      activeContactDiscovery,
+    ] = await Promise.all([
       this.prisma.researchCommunicationSettings.findUnique({
         where: { researchId },
         select: {
@@ -421,6 +427,13 @@ export class PrismaFirstContactStore implements FirstContactStore {
         where: { researchId, publishedAt: { not: null } },
         orderBy: { publishedAt: 'desc' },
         select: { id: true, qualificationVersion: true },
+      }),
+      this.prisma.leadQualificationRun.findFirst({
+        where: {
+          researchId,
+          status: { in: ['QUEUED', 'RUNNING'] },
+        },
+        select: { id: true },
       }),
     ]);
 
@@ -520,6 +533,7 @@ export class PrismaFirstContactStore implements FirstContactStore {
       latestPublishedRunId: latestRun?.id ?? null,
       latestPublishedRunVersion: latestRun?.qualificationVersion ?? null,
       queueSourceRunVersion: queueSourceRun?.qualificationVersion ?? null,
+      contactDiscoveryActiveRunId: activeContactDiscovery?.id ?? null,
       queueValidation,
       execution: execution === null ? null : toExecution(execution),
     };
@@ -537,18 +551,22 @@ export class PrismaFirstContactStore implements FirstContactStore {
     input: CreateExecutionInput,
   ): Promise<ExecutionRecord> {
     try {
-      const row = await this.prisma.researchFirstContactExecution.create({
-        data: {
-          researchId: input.researchId,
-          emailAccountId: input.emailAccountId,
-          status: 'SCHEDULED',
-          startMode: input.startMode,
-          scheduledAt: input.scheduledAt,
-          intervalMinutes: input.intervalMinutes,
-          policyVersion: input.policyVersion,
-          queueSourceRunId: input.queueSourceRunId,
-          coverageAcknowledgedAt: input.coverageAcknowledgedAt,
-        },
+      const row = await this.prisma.$transaction(async (transaction) => {
+        await this.assertActivationAllowed(transaction, input);
+
+        return transaction.researchFirstContactExecution.create({
+          data: {
+            researchId: input.researchId,
+            emailAccountId: input.emailAccountId,
+            status: 'SCHEDULED',
+            startMode: input.startMode,
+            scheduledAt: input.scheduledAt,
+            intervalMinutes: input.intervalMinutes,
+            policyVersion: input.policyVersion,
+            queueSourceRunId: input.queueSourceRunId,
+            coverageAcknowledgedAt: input.coverageAcknowledgedAt,
+          },
+        });
       });
 
       return toExecution(row);
@@ -567,31 +585,35 @@ export class PrismaFirstContactStore implements FirstContactStore {
     executionId: string,
     input: CreateExecutionInput,
   ): Promise<ExecutionRecord | null> {
-    const updated = await this.prisma.researchFirstContactExecution.updateMany({
-      where: {
-        id: executionId,
-        status: { in: ['COMPLETED', 'CANCELLED', 'FAILED'] },
-      },
-      data: {
-        status: 'SCHEDULED',
-        startMode: input.startMode,
-        scheduledAt: input.scheduledAt,
-        intervalMinutes: input.intervalMinutes,
-        policyVersion: input.policyVersion,
-        queueSourceRunId: input.queueSourceRunId,
-        coverageAcknowledgedAt: input.coverageAcknowledgedAt,
-        inputFingerprint: null,
-        preflightCompletedAt: null,
-        historyRefreshedAt: null,
-        startedAt: null,
-        lastProgressAt: null,
-        nextSendAt: null,
-        stoppedAt: null,
-        completedAt: null,
-        failureCode: null,
-        leaseToken: null,
-        leaseUntil: null,
-      },
+    const updated = await this.prisma.$transaction(async (transaction) => {
+      await this.assertActivationAllowed(transaction, input);
+
+      return transaction.researchFirstContactExecution.updateMany({
+        where: {
+          id: executionId,
+          status: { in: ['COMPLETED', 'CANCELLED', 'FAILED'] },
+        },
+        data: {
+          status: 'SCHEDULED',
+          startMode: input.startMode,
+          scheduledAt: input.scheduledAt,
+          intervalMinutes: input.intervalMinutes,
+          policyVersion: input.policyVersion,
+          queueSourceRunId: input.queueSourceRunId,
+          coverageAcknowledgedAt: input.coverageAcknowledgedAt,
+          inputFingerprint: null,
+          preflightCompletedAt: null,
+          historyRefreshedAt: null,
+          startedAt: null,
+          lastProgressAt: null,
+          nextSendAt: null,
+          stoppedAt: null,
+          completedAt: null,
+          failureCode: null,
+          leaseToken: null,
+          leaseUntil: null,
+        },
+      });
     });
 
     if (updated.count !== 1) return null;
@@ -601,6 +623,47 @@ export class PrismaFirstContactStore implements FirstContactStore {
     });
 
     return row === null ? null : toExecution(row);
+  }
+
+  /**
+   * Serializes communication activation with Contact Discovery rerun creation.
+   * The research row lock is the same fence used by the Contact Discovery
+   * rerun transaction.
+   */
+  private async assertActivationAllowed(
+    transaction: Prisma.TransactionClient,
+    input: CreateExecutionInput,
+  ): Promise<void> {
+    await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM researches WHERE id = ${input.researchId} FOR UPDATE
+    `;
+
+    const activeDiscovery = await transaction.leadQualificationRun.findFirst({
+      where: {
+        researchId: input.researchId,
+        status: { in: ['QUEUED', 'RUNNING'] },
+      },
+      select: { id: true },
+    });
+    if (activeDiscovery !== null) {
+      throw new ConflictException(
+        'Contact Discovery is running for this research; wait for it to complete before starting first contact.',
+      );
+    }
+
+    const latestPublished = await transaction.leadQualificationRun.findFirst({
+      where: { researchId: input.researchId, publishedAt: { not: null } },
+      orderBy: { publishedAt: 'desc' },
+      select: { id: true },
+    });
+    if (
+      latestPublished === null ||
+      latestPublished.id !== input.queueSourceRunId
+    ) {
+      throw new ConflictException(
+        'The prepared recipient queue is not from the latest published Contact Discovery run.',
+      );
+    }
   }
 
   async transitionExecution(

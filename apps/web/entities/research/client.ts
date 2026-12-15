@@ -162,12 +162,14 @@ export type { ResearchResponse, ResearchStatus } from './model/schema';
 
 export { fetchStage05Contacts } from './api/stage05.client';
 export {
+  contactDiscoveryRerunStateSchema,
   contactDiscoverySchema,
   stage05PayloadSchema,
   stage05ResultSchema,
   stage05RunSchema,
 } from './model/stage05';
 export type {
+  ContactDiscoveryRerunState,
   ContactDiscoveryView,
   Stage05Address,
   Stage05Email,

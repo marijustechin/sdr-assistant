@@ -1,6 +1,7 @@
+import { ConflictException } from '@nestjs/common';
+
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { CONTACT_DISCOVERY_V3_VERSION } from './contact-discovery.constants.js';
 import type {
   ContactDiscoveryResultRecord,
   ContactDiscoveryRunRecord,
@@ -67,7 +68,11 @@ export interface ContactDiscoveryStore {
   findActiveRun(
     researchId: string,
   ): Promise<ContactDiscoveryRunRecord | null>;
+  findFirstContactExecution(
+    researchId: string,
+  ): Promise<{ readonly id: string; readonly status: string } | null>;
   createRun(input: CreateRunInput): Promise<ContactDiscoveryRunRecord>;
+  createRerunRun(input: CreateRunInput): Promise<ContactDiscoveryRunRecord>;
   claimRun(id: string, token: string, leaseMs: number): Promise<boolean>;
   heartbeat(id: string, token: string, leaseMs: number): Promise<boolean>;
   updateProgress(
@@ -361,12 +366,20 @@ export class PrismaContactDiscoveryStore implements ContactDiscoveryStore {
     const row = await this.prisma.leadQualificationRun.findFirst({
       where: {
         researchId,
-        qualificationVersion: CONTACT_DISCOVERY_V3_VERSION,
         status: { in: ['QUEUED', 'RUNNING'] },
       },
       orderBy: { createdAt: 'desc' },
     });
     return row === null ? null : toRunRecord(row);
+  }
+
+  async findFirstContactExecution(
+    researchId: string,
+  ): Promise<{ readonly id: string; readonly status: string } | null> {
+    return this.prisma.researchFirstContactExecution.findUnique({
+      where: { researchId },
+      select: { id: true, status: true },
+    });
   }
 
   async createRun(
@@ -387,6 +400,91 @@ export class PrismaContactDiscoveryStore implements ContactDiscoveryStore {
       },
     });
     return toRunRecord(row);
+  }
+
+  /**
+   * Creates one rerun under the same database fence as first-contact start.
+   *
+   * The research row is locked for the transaction, so a concurrent rerun and
+   * first-contact activation are serialized. The active-run, first-contact and
+   * previous-publication checks are repeated inside the lock; the start key
+   * remains the idempotency boundary for network retries.
+   */
+  async createRerunRun(
+    input: CreateRunInput,
+  ): Promise<ContactDiscoveryRunRecord> {
+    return this.prisma.$transaction(async (tx) => {
+      const startKey = input.startKey;
+      if (startKey === null) {
+        throw new ConflictException('A rerun requires an idempotency key.');
+      }
+
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM researches WHERE id = ${input.researchId} FOR UPDATE
+      `;
+
+      const existing = await tx.leadQualificationRun.findUnique({
+        where: {
+          researchId_startKey: {
+            researchId: input.researchId,
+            startKey,
+          },
+        },
+      });
+      if (existing !== null) return toRunRecord(existing);
+
+      const active = await tx.leadQualificationRun.findFirst({
+        where: {
+          researchId: input.researchId,
+          status: { in: ['QUEUED', 'RUNNING'] },
+        },
+        select: { id: true },
+      });
+      if (active !== null) {
+        throw new ConflictException(
+          'An active Contact Discovery run already exists for this research.',
+        );
+      }
+
+      const execution = await tx.researchFirstContactExecution.findUnique({
+        where: { researchId: input.researchId },
+        select: { id: true },
+      });
+      if (execution !== null) {
+        throw new ConflictException(
+          'Contact Discovery cannot be rerun after first-contact communication has started.',
+        );
+      }
+
+      const published = await tx.leadQualificationRun.findFirst({
+        where: {
+          researchId: input.researchId,
+          publishedAt: { not: null },
+        },
+        select: { id: true },
+      });
+      if (published === null) {
+        throw new ConflictException(
+          'A published Contact Discovery run is required before rerunning.',
+        );
+      }
+
+      const row = await tx.leadQualificationRun.create({
+        data: {
+          researchId: input.researchId,
+          trigger: input.trigger,
+          targetCountry: input.targetCountry,
+          qualificationVersion: input.qualificationVersion,
+          policyVersion: input.policyVersion,
+          promptVersion: input.promptVersion,
+          inputFingerprint: input.inputFingerprint,
+          sourceResultSchemaVersion: input.sourceResultSchemaVersion,
+          companyCount: input.companyCount,
+          startKey,
+        },
+      });
+      return toRunRecord(row);
+    });
   }
 
   async claimRun(

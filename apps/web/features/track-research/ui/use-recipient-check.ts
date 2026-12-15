@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
   fetchRecipientCheckClient,
@@ -26,6 +26,17 @@ export function useRecipientCheck(
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const running = check?.status === 'RUNNING';
+
+  const refresh = useCallback(() => {
+    void fetchRecipientCheckClient(researchId).then((result) => {
+      if (result.ok) {
+        setCheck(result.data.check);
+        setError(null);
+      } else {
+        setError(result.message);
+      }
+    });
+  }, [researchId]);
 
   useEffect(() => {
     if (!running) return;
@@ -72,5 +83,6 @@ export function useRecipientCheck(
     error,
     checking: starting || running,
     start,
+    refresh,
   };
 }
