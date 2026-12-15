@@ -67,6 +67,7 @@ Rules:
 | SDR-017 | Contact Discovery V2 — evidence-based attribution and queue validation | SUPERSEDED | [SDR-017-contact-discovery-v2.md](SDR-017-contact-discovery-v2.md) |
 | SDR-018 | Contact Discovery V3 — simple source-backed contact discovery | DONE / HUMAN_APPROVED | [SDR-018-contact-discovery-v3.md](SDR-018-contact-discovery-v3.md) |
 | SDR-019 | Communication completion — product-aware repeat contact and replies | DONE / HUMAN_APPROVED | [SDR-019-communication-completion.md](SDR-019-communication-completion.md) |
+| SDR-020 | Research V2 candidate loss investigation and recovery | DONE / HUMAN_APPROVED | [SDR-020-research-v2-candidate-loss.md](SDR-020-research-v2-candidate-loss.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -1349,3 +1350,14 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   semantic dry-run and recipient-check results and known limitations are preserved in the task
   record. No additional functionality, production publication or real campaign activation was
   authorized. Evidence: [SDR-019 §15](SDR-019-communication-completion.md#15-closure-2026-12-14).
+
+- 2026-12-15 — **SDR-020 closed `DONE / HUMAN_APPROVED`**: the owner accepted the confirmed
+  parser root cause, diagnostics correction, historical audit, transactional/idempotent
+  Spanish recovery (48 → 63 candidates; 2/44/17) and the verified API/UI result. The
+  canonical proof passed with API build, 63 test files / 566 tests passed (5 optional
+  historical-artifact tests skipped), unchanged repeated recovery and live DB/API/UI
+  verification. Research V2 prompts, parameters and methodology remain unchanged; no new
+  paid research, communication, campaign or Stage 05 execution was performed. Permanent
+  regression fixture and recovery/verification tooling are preserved; temporary
+  investigation artifacts were removed. Evidence:
+  [SDR-020 §13](SDR-020-research-v2-candidate-loss.md#13-closure-2026-12-15).

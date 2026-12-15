@@ -30,6 +30,10 @@ export type ResearchParseSummary = {
   tableRows: number;
   candidateRows: number;
   unreadableRows: number;
+  /** Tables recognised as candidate tables. */
+  candidateTables: number;
+  /** Candidate-like tables skipped because their structure could not be read. */
+  unparsedCandidateTables: number;
 };
 
 export type ResearchStats = {
@@ -124,6 +128,46 @@ function normalizeHeader(value: string): string {
   return cleanCell(value).toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
+const COMPANY_IDENTITY_WORDS = new Set([
+  'company',
+  'candidate',
+  'operator',
+  'supplier',
+  'seller',
+  'business',
+  'organisation',
+  'organization',
+]);
+
+function isCompanyHeader(value: string): boolean {
+  const words = normalizeHeader(value)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const base = words.replace(/ name$/, '');
+
+  if (COMPANY_IDENTITY_WORDS.has(base)) {
+    return true;
+  }
+
+  const parts = base.split(' ');
+
+  if (
+    parts.length === 2 &&
+    COMPANY_IDENTITY_WORDS.has(parts[0] ?? '') &&
+    COMPANY_IDENTITY_WORDS.has(parts[1] ?? '')
+  ) {
+    return true;
+  }
+
+  return (
+    parts.length === 3 &&
+    parts[1] === 'or' &&
+    COMPANY_IDENTITY_WORDS.has(parts[0] ?? '') &&
+    COMPANY_IDENTITY_WORDS.has(parts[2] ?? '')
+  );
+}
+
 function extractUrls(value: string): string[] {
   const matches = value.match(/https?:\/\/[^\s<>"']+/g) ?? [];
   const urls: string[] = [];
@@ -160,14 +204,18 @@ function tableLayout(header: readonly string[]): ColumnLayout {
   const normalized = header.map(normalizeHeader);
 
   return {
-    company: normalized.findIndex(
-      (cell) => cell === 'company' || cell === 'candidate',
-    ),
+    company: normalized.findIndex((cell) => isCompanyHeader(cell)),
     combined: normalized.findIndex((cell) =>
-      /company.*website.*country/.test(cell),
+      /(company|candidate|operator|supplier|seller).*website.*country/.test(
+        cell,
+      ),
     ),
-    website: normalized.findIndex((cell) => cell === 'website'),
-    country: normalized.findIndex((cell) => cell === 'country'),
+    website: normalized.findIndex((cell) =>
+      /^(website|website url|web site)$/.test(cell),
+    ),
+    country: normalized.findIndex((cell) =>
+      /^(country|target country)$/.test(cell),
+    ),
     relevance: normalized.findIndex((cell) =>
       /proposed relevance|^relevance$|proposed classification|^classification$/.test(
         cell,
@@ -177,6 +225,42 @@ function tableLayout(header: readonly string[]): ColumnLayout {
       /evidence|documented|commercial relevance|commercial activity/.test(cell),
     ),
   };
+}
+
+function candidateLikeTableReason(
+  layout: ColumnLayout,
+  table: TableBlock,
+): string | null {
+  const hasIdentity = layout.company >= 0 || layout.combined >= 0;
+  const hasClassificationSource =
+    layout.relevance >= 0 || table.classification !== null;
+  const structuralSignals = [
+    layout.website >= 0,
+    layout.country >= 0,
+    layout.evidence >= 0,
+  ].filter(Boolean).length;
+
+  if (hasIdentity && hasClassificationSource) {
+    return null;
+  }
+
+  if (hasClassificationSource && !hasIdentity && structuralSignals >= 1) {
+    return 'no recognised company column';
+  }
+
+  if (
+    hasIdentity &&
+    !hasClassificationSource &&
+    (structuralSignals >= 2 || layout.evidence >= 0)
+  ) {
+    return 'no proposed relevance column or classified section heading';
+  }
+
+  if (!hasIdentity && !hasClassificationSource && structuralSignals >= 3) {
+    return 'no recognised company column and no proposed relevance column or classified section heading';
+  }
+
+  return null;
 }
 
 function collectTables(text: string): TableBlock[] {
@@ -287,16 +371,27 @@ function rowIdentity(
  * No missing token is replaced with a guessed class.
  */
 export function parseResearchCandidates(text: string): ParsedCandidates {
+  const emptyParse = (): ResearchParseSummary => ({
+    tableRows: 0,
+    candidateRows: 0,
+    unreadableRows: 0,
+    candidateTables: 0,
+    unparsedCandidateTables: 0,
+  });
   const empty: ParsedCandidates = {
     companies: [],
-    parse: { tableRows: 0, candidateRows: 0, unreadableRows: 0 },
+    parse: emptyParse(),
     warnings: [],
   };
 
   try {
     const companies: ResearchCandidate[] = [];
+    const warnings: string[] = [];
+    const unreadableReasons = new Map<string, number>();
     let tableRows = 0;
     let unreadableRows = 0;
+    let candidateTables = 0;
+    let unparsedCandidateTables = 0;
 
     for (const table of collectTables(text)) {
       if (table.rows.length < 2) {
@@ -305,15 +400,32 @@ export function parseResearchCandidates(text: string): ParsedCandidates {
 
       const header = table.rows[0] ?? [];
       const layout = tableLayout(header);
+      const hasIdentity = layout.company >= 0 || layout.combined >= 0;
+      const hasClassificationSource =
+        layout.relevance >= 0 || table.classification !== null;
 
-      if (layout.company < 0 && layout.combined < 0) {
+      if (!hasIdentity || !hasClassificationSource) {
+        const reason = candidateLikeTableReason(layout, table);
+
+        if (reason !== null) {
+          unparsedCandidateTables += 1;
+          const dataRows = table.rows
+            .slice(1)
+            .filter((row) => !isSeparatorRow(row));
+          const headerLabel = header
+            .map((cell) => cleanCell(cell))
+            .join(' | ')
+            .slice(0, 300);
+
+          warnings.push(
+            `A candidate-like table could not be parsed and was skipped: ${reason} (${dataRows.length} data row${dataRows.length === 1 ? '' : 's'}; header: "${headerLabel}").`,
+          );
+        }
+
         continue;
       }
 
-      if (layout.relevance < 0 && table.classification === null) {
-        continue;
-      }
-
+      candidateTables += 1;
       const dataRows = table.rows
         .slice(1)
         .filter((row) => !isSeparatorRow(row));
@@ -326,16 +438,24 @@ export function parseResearchCandidates(text: string): ParsedCandidates {
             ? classificationToken(cells[layout.relevance] ?? '')
             : null;
         const token = rowToken ?? table.classification;
+        const identity = rowIdentity(cells, layout);
+        const reasons: string[] = [];
 
         if (token === null) {
-          unreadableRows += 1;
-          continue;
+          reasons.push('missing or unrecognised proposed relevance');
         }
 
-        const identity = rowIdentity(cells, layout);
-
         if (identity === null) {
+          reasons.push('missing company name');
+        }
+
+        if (token === null || identity === null) {
           unreadableRows += 1;
+          const reason = reasons.join('; ');
+          unreadableReasons.set(
+            reason,
+            (unreadableReasons.get(reason) ?? 0) + 1,
+          );
           continue;
         }
 
@@ -355,8 +475,6 @@ export function parseResearchCandidates(text: string): ParsedCandidates {
       }
     }
 
-    const warnings: string[] = [];
-
     if (text.trim() === '') {
       warnings.push('No model text was returned.');
     } else if (tableRows === 0) {
@@ -364,8 +482,12 @@ export function parseResearchCandidates(text: string): ParsedCandidates {
     }
 
     if (unreadableRows > 0) {
+      const reasons = [...unreadableReasons.entries()]
+        .map(([reason, count]) => `${reason} (${count})`)
+        .join('; ');
+
       warnings.push(
-        `${unreadableRows} candidate row${unreadableRows === 1 ? '' : 's'} could not be parsed.`,
+        `${unreadableRows} candidate row${unreadableRows === 1 ? '' : 's'} could not be parsed (${reasons}).`,
       );
     }
 
@@ -375,6 +497,8 @@ export function parseResearchCandidates(text: string): ParsedCandidates {
         tableRows,
         candidateRows: companies.length,
         unreadableRows,
+        candidateTables,
+        unparsedCandidateTables,
       },
       warnings,
     };
@@ -529,7 +653,13 @@ export function buildResearchResult(
       completedThrough: RESEARCH_RESULT_COMPLETED_THROUGH,
       summary: '',
       companies: [],
-      parse: { tableRows: 0, candidateRows: 0, unreadableRows: 0 },
+      parse: {
+        tableRows: 0,
+        candidateRows: 0,
+        unreadableRows: 0,
+        candidateTables: 0,
+        unparsedCandidateTables: 0,
+      },
       stats: {
         durationMs: Math.max(
           0,

@@ -42,6 +42,8 @@ describe('parseResearchCandidates', () => {
       tableRows: 2,
       candidateRows: 2,
       unreadableRows: 0,
+      candidateTables: 1,
+      unparsedCandidateTables: 0,
     });
     expect(parsed.companies[0]).toMatchObject({
       name: 'Alpha UAB',
@@ -269,6 +271,17 @@ const ACTUAL_ARTIFACTS: readonly ActualArtifact[] = [
     total: 74,
     byClass: { EXACT_PRODUCT: 6, PRODUCT_CATEGORY: 61, UNKNOWN: 7 },
     searches: 48,
+    completed: true,
+  },
+  {
+    label: '2026-12-15 Spain run',
+    path: resolve(
+      HERE,
+      '../src/modules/research/temp/03-research-response-12-15-13-45-15.json',
+    ),
+    total: 63,
+    byClass: { EXACT_PRODUCT: 2, PRODUCT_CATEGORY: 44, UNKNOWN: 17 },
+    searches: 30,
     completed: true,
   },
   {

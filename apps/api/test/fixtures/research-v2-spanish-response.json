@@ -1,0 +1,519 @@
+{
+  "id": "resp_0b2305f88da7e0cf006b21284e0dc487d28a8cebd4705d424a",
+  "status": "completed",
+  "model": "gpt-6.2-sol",
+  "created_at": 1797335118,
+  "completed_at": 1797335486,
+  "truncation": "disabled",
+  "incomplete_details": null,
+  "tool_usage": {
+    "image_gen": {
+      "input_tokens": 0,
+      "total_tokens": 0,
+      "output_tokens": 0,
+      "input_tokens_details": {
+        "text_tokens": 0,
+        "image_tokens": 0
+      },
+      "output_tokens_details": {
+        "text_tokens": 0,
+        "image_tokens": 0
+      }
+    },
+    "web_search": {
+      "num_requests": 30
+    }
+  },
+  "usage": {
+    "input_tokens": 244142,
+    "total_tokens": 255843,
+    "output_tokens": 11701,
+    "input_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 4812,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 4812
+      }
+    },
+    "output_tokens_details": {
+      "reasoning_tokens": 6053
+    }
+  },
+  "output": [
+    {
+      "type": "message",
+      "content": [
+        {
+          "text": "# Spain market research: bulk second-hand clothing\n\n**Fashion Inc and Clothes Relief are the closest documented matches.** Both explicitly name Spain as an export market for commercial volumes of unsorted clothing collected in the UK. Fashion Inc identifies collection areas in England and advertises large bags; Clothes Relief advertises unsorted bulk stock with preliminary quality checks. I did not verify an England-only lot available to Spanish buyers in **both** pressed bales and specifically named **Botany bags**. ([fashioninc.org.uk](https://fashioninc.org.uk/export?utm_source=openai))\n\n**How to read the results:** `EXACT_PRODUCT` means a proposed match on the core product—UK-collected, original unsorted clothing in commercial bulk—with any packaging or provenance caveat stated. `PRODUCT_CATEGORY` means the evidence supports a related wholesale, sorting or distribution offering. `UNKNOWN` means the lead is plausible, but current sales, Spanish-market activity or another material detail needs verification. Country is the operator’s base, not the origin of the clothing. The evidence references are clickable URLs.\n\n## Closest product matches\n\n| Company | Website | Country | Evidence URLs and findings | Proposed relevance |\n|---|---|---|---|---|\n| Fashion Inc Ltd | [fashioninc.org.uk](https://fashioninc.org.uk/) | United Kingdom | Its export page names Spain, lists collection areas in England and Scotland, and offers original door-to-door clothing as collected in approximately 200 kg bags at trailer or container scale. An England-only load and pressed-bale option are not shown. ([fashioninc.org.uk](https://fashioninc.org.uk/export?utm_source=openai)) | `EXACT_PRODUCT` |\n| Clothes Relief Ltd | [clothesrelief.co.uk](https://clothesrelief.co.uk/) | United Kingdom | The supplier names Spain as a primary export market and markets unsorted door-to-door stock to commercial sorters. The listing describes bulk bales and preliminary checks; confirm collection geography, what those checks remove, and Botany-bag availability. ([clothesrelief.co.uk](https://clothesrelief.co.uk/?utm_source=openai)) | `EXACT_PRODUCT` |\n\n## Wholesalers, importers and commercial sorters\n\n| Company | Website | Country | Evidence URLs and findings | Proposed relevance |\n|---|---|---|---|---|\n| Chikatex | [chikatex.com](https://www.chikatex.com/) | Spain | Cocentaina sorter advertises credential clothing in original bags, names England among its sources, and says it supplies Spanish stores. It does not clearly tie the English unsorted line to Spain-bound sales. ([chikatex.com](https://www.chikatex.com/)) | `PRODUCT_CATEGORY` |\n| Mil Modelitos | [milmodelitos.es](https://milmodelitos.es/) | Spain | Its December 12, 2018 wholesale page advertises container-scale original unsorted clothing from several countries, including the UK. Its current site confirms Madrid retail activity, but not that the older UK bulk programme remains available. ([milmodelitos.es](https://milmodelitos.es/empresa-ropa-usada-exportacion-importacion-contenedores/)) | `PRODUCT_CATEGORY` |\n| Alrich | [mayoristaropausada.es](https://mayoristaropausada.es/) | Spain | Madrid wholesaler targets Spanish buyers and offers original unsorted clothing by the container. The specified origin for that line is **Switzerland**, not England. ([mayoristaropausada.es](https://mayoristaropausada.es/empresa-ropa-usada-outlet-productos/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| RopaExport | [ropaexport.com](https://ropaexport.com/) | Spain | Alcoy plant advertises in-person trade appointments, original mix for sorting at destination, and sacks through full containers. The UK is one of several sourcing markets; no separate England-only lot is shown. ([ropaexport.com](https://ropaexport.com/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Ropatex Trading | [ropatextrading.es](https://www.ropatextrading.es/) | Spain | L’Olleria warehouse imports credential clothing, sorts it, and supplies domestic shops and market traders as well as export customers. ([ropatextrading.es](https://www.ropatextrading.es/en.html?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| AtraTex / Balmocotex | [atratex.com](https://www.atratex.com/) | Spain | Onil wholesaler sorts and bales used clothing for trade. AtraTex’s own site identifies Balmocotex as its operator, so they are listed once. ([atratex.com](https://www.atratex.com/almacenes-de-ropa-de-segunda-mano/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Europack / TextilesMARK | [empresaropausadaeuropack.com](https://www.empresaropausadaeuropack.com/); [textilesmark.com](https://www.textilesmark.com/) | Spain | Europack advertises classified bulk stock for Spanish shops and market traders and directs buyers to the TextilesMARK-branded site. TextilesMARK advertises sorted and unsorted stock and names England as a source. Grouped to avoid double-counting; confirm the operating entity and the origin of any unsorted lot. ([empresaropausadaeuropack.com](https://www.empresaropausadaeuropack.com/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Hadatex | [hadatex.com](https://hadatex.com/) | Spain | Cocentaina operator sources from England and other countries, grades the clothing, and packs it in bales or sacks. Its supplier profile also refers to local shop customers. ([hadatex.com](https://hadatex.com/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Ropa Usada al por Mayor — Algeciras | [ropausadaalpormayor.com](https://ropausadaalpormayor.com/) | Spain | Advertises full truckloads of classified mixed clothing in sacks and bales to Spanish and Moroccan businesses. Listed under its trading-site name; the underlying company name was not verified. ([ropausadaalpormayor.com](https://ropausadaalpormayor.com/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Carmen Look | [carmenlook.com](https://www.carmenlook.com/) | Spain | Valencia wholesaler sells selected clothing by weight to domestic shops and market traders, as well as export customers. The alternate domain is the same company. ([ropausada-stocks.com](https://www.ropausada-stocks.com/)) | `PRODUCT_CATEGORY` |\n| Intertex | [intertex.es](https://www.intertex.es/) — supplier-listed | Spain | Sevilla-area wholesaler describes warehouse sorting and sales to second-hand shops and market traders; it also lists original stock for export. ([europages.es](https://www.europages.es/INTERTEX-SL/00000004618134-428114001.html?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Lazaartex | [lazaartex.com](https://www.lazaartex.com/) — directory-listed | Spain | Cocentaina business advertises sorting and wholesale sales of used clothing, with local premises independently listed. ([proveedores.com](https://www.proveedores.com/proveedores/lazaartex/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Armittex | [armittex.webnode.es](https://armittex.webnode.es/) | Spain | Explicitly supplies retailers, wholesalers and market traders throughout Spain; also exports used clothing in bales and containers. ([armittex.webnode.es](https://armittex.webnode.es/%C2%BFquienes-somos/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Moda Toofay / Grupo Verditex | [toofay.wixsite.com/toofay](https://toofay.wixsite.com/toofay) | Spain | Alicante distributor advertises domestic sales to shops, traders and other warehouses; wholesale formats include kilos, pallets and containers. ([toofay.wixsite.com](https://toofay.wixsite.com/toofay?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Textilabouz / Taieb Labouz | — | Spain | Cocentaina supplier advertises by-the-kilo sales, bale exports and Spanish domestic sales. A similar listing under **Ropa Nad** was not counted separately. ([europages.es](https://www.europages.es/TEXTILABOUZ/00000004622125-431390001.html?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Textiles Ayman | — | Spain | Fuenlabrada supplier explicitly offers graded, by-the-kilo used clothing to Spanish and international customers, with container volumes for export. ([europages.es](https://www.europages.es/TEXTILES-AYMAN/00000004603211-417161001.html?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Amirtex | — | Spain | Cocentaina warehouse advertises domestic wholesale by weight, including mixed seasonal clothing for children and adults. ([europages.es](https://www.europages.es/AMIRTEX/00000004597897-414275001.html?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Abarán Textil / Textil Abarán Export | [textilabaranexport.com](http://www.textilabaranexport.com/) — directory-listed | Spain | Murcia sorter advertises graded clothing in bales and containers; a local reuse directory also identifies its second-hand sales outlet. ([europages.es](https://www.europages.es/ABARAN-TEXTIL-ROPA-USADA-DE-CALIDAD/00000005270071-584158001.html?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Ropa Forte | [mohsintex.com](https://mohsintex.com/sobre-nosotros/) | Spain | Alicante operator describes grading, packing and continuous large-volume supply to distributors. A local second-hand outlet is also listed; confirm the domestic wholesale terms. ([mohsintex.com](https://mohsintex.com/sobre-nosotros/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Mansana Adams Import & Export | — | Spain | Valencia showroom advertises imported second-hand clothing for shops and boutiques, sold wholesale by piece or kilo. ([europages.es](https://www.europages.es/MANSANA-ADAMS-IMPORT-EXPORT-SL/00000004753272-538962001.html)) | `PRODUCT_CATEGORY` |\n| Insertega | [insertega.org](https://insertega.org/) | Spain | Its environmental report explicitly documents national and export wholesale of reusable clothing, plus retail through its own and third-party shops. ([insertega.org](https://insertega.org/wp-content/uploads/2023/06/INFORME-DE-DESEMPENO-AMBIENTAL_20230307.pdf?utm_source=openai#page=1)) | `PRODUCT_CATEGORY` |\n| East West Productos Textiles | [eastwest.es](https://www.eastwest.es/) | Spain | Spanish clothing recovery and preparation-for-reuse operations are documented, alongside wholesale used-clothing activity. ([eastwest.es](https://www.eastwest.es/wp-content/uploads/2024/05/DECLARACION-AMBIENTAL-2022_VALIDADA.pdf?utm_source=openai#page=6)) | `PRODUCT_CATEGORY` |\n| NB Vintage Wholesale | [nbvintagewholesale.com](https://www.nbvintagewholesale.com/) | Spain | Cocentaina warehouse grades, presses and sells second-hand vintage bales to trade buyers, including Spanish retailers. ([nbvintagewholesale.com](https://www.nbvintagewholesale.com/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Atemporal Vintage | [atemporalvintage.com](https://atemporalvintage.com/) | Spain | Alcoy warehouse offers graded second-hand lots and bales by weight for resale, explicitly targeting Spanish buyers. ([atemporalvintage.com](https://atemporalvintage.com/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Vintage4Originals | [vintage4originals.com](https://vintage4originals.com/) | Spain | Bétera warehouse advertises second-hand wholesale lots by weight and in-person stock selection for trade customers. ([vintage4originals.com](https://vintage4originals.com/pages/ropa-vintage-al-por-mayor-valencia?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Vintage Wholesale Spain | [vintagewholesalespain.com](https://vintagewholesalespain.com/) | Spain | Manises wholesaler offers graded branded mixes by weight and serves shops and resellers. ([vintagewholesalespain.com](https://vintagewholesalespain.com/collections/kilosales?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| TVW Vintage Wholesale / Terranova Vintage | [tvwvintagewholesale.com](https://tvwvintagewholesale.com/) | Spain | Separate Manises wholesale operation with warehouse visits and stock selection for trade customers. ([tvwvintagewholesale.com](https://tvwvintagewholesale.com/es/pages/services?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| BHD Vintage | [vintagealpormayor.es](https://www.vintagealpormayor.es/) | Spain | Granada-area wholesale supplier sells European second-hand clothing in lots and by weight. ([vintagealpormayor.es](https://www.vintagealpormayor.es/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Tu Proveedor Vintage | [tuproveedorvintage.com](https://www.tuproveedorvintage.com/) | Spain | El Vendrell warehouse offers mixed, graded second-hand clothing by weight, including 25 kg and 50 kg sacks for resellers. ([tuproveedorvintage.com](https://www.tuproveedorvintage.com/pages/mayorista-ropa-vintage-vinted?utm_source=openai)) | `PRODUCT_CATEGORY` |\n\n## Reuse operators and retailers with sorting or central distribution\n\nThese operators are relevant for their handling and resale capacity. Inclusion does not imply that they buy imported unsorted stock. Where a separately identifiable operator participates in a wider network, its affiliation is noted. ([modare.org](https://modare.org/socios/))\n\n| Company or operator | Website | Country | Evidence URLs and findings | Proposed relevance |\n|---|---|---|---|---|\n| Humana Fundación Pueblo para Pueblo | [humana-spain.org](https://www.humana-spain.org/) | Spain | Operates sorting plants in Madrid and Barcelona provinces; supplies its Spanish stores and exports reusable clothing. ([humana-spain.org](https://www.humana-spain.org/que-hacemos/medio-ambiente/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Moda re- | [modare.org](https://modare.org/) | Spain | National reuse cooperative with a large textile-processing operation and Spanish second-hand retail network. ([modare.org](https://modare.org/preguntas-frecuentes/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Koopera / Koopera Mediterránea | [koopera.org](https://www.koopera.org/) | Spain | Operates sorting and reuse facilities in Bizkaia and Valencia and distributes selected stock through Koopera stores; affiliated with Moda re-. ([koopera.org](https://www.koopera.org/participa/dona-ropa/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Formació i Treball / Botiga Amiga | [formacioitreball.org](https://www.formacioitreball.org/) | Spain | Catalan textile-treatment and retail operator running the Botiga Amiga network with Moda re-. ([formacioitreball.org](https://www.formacioitreball.org/es/formacio-i-treball-renueva-su-tienda-buque-insignia-botiga-amiga-con-moda-re/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Solidança Treball / Circular Second Hand | [circularsecondhand.org](https://www.circularsecondhand.org/) | Spain | Sorts clothing at its Sant Just Desvern reuse plant, stocks its Spanish stores and exports reusable clothing. ([circularsecondhand.org](https://www.circularsecondhand.org/es/nosotros/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Roba Amiga | [robaamiga.cat](https://www.robaamiga.cat/es/) | Spain | Catalan cooperative markets clothing through its shop network; a separate trade listing offers original stock and classified bales. ([robaamiga.cat](https://www.robaamiga.cat/es/tiendas/porque-las-tiendas/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Arroupa | [arroupa.com](https://arroupa.com/) | Spain | Galician Moda re- operator weighs and grades clothing at its own plant and supplies its second-hand stores. ([arroupa.com](https://arroupa.com/about/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Retextil | [caritasoa.org](https://caritasoa.org/) — parent site | Spain | Alicante-area operator collects and sorts textiles for reuse and runs four local Moda re- shops. ([caritasoa.org](https://caritasoa.org/noticias/la-primera-tienda-moda-re-de-alicante-celebra-cinco-anos-generando-empleo-sostenibilidad-e-inclusion-social/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Arropa Valencia | [arropa.es](https://arropa.es/) | Spain | Distinct reuse and retail operator that prepares stock for stores in partnership with Koopera Mediterránea. ([arropa.es](https://arropa.es/tiendas/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| A Todo Trapo Zaragoza / Latido Verde | [latidoverde.es](https://www.latidoverde.es/) | Spain | Collects and processes clothing for its retail network; its accounts also document wholesale sales within the Moda re- project. ([modare.org](https://modare.org/socios/atodotrapo-modare-zaragoza/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Recumadrid | [recumadrid.es](https://www.recumadrid.es/) | Spain | Sorts recovered clothes, labels reusable pieces and sells them through Madrid second-hand stores. ([recumadrid.es](https://www.recumadrid.es/van-los-zapatos-al-contenedor-textil-y-otras-siete-preguntas-frecuentes-sobre-el-reciclaje-de-ropa/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Fundación Traperos de Emaús Navarra | [emausnavarra.org](https://emausnavarra.org/) | Spain | Collects and sorts textiles for reuse and sells clothing through a network of Navarra shops. ([emausnavarra.org](https://emausnavarra.org/que-hacemos.php?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Fundació Deixalles | [deixalles.org](https://deixalles.org/) | Spain | Reviews and labels reusable garments in its workshops and sells them through a network in Mallorca and Ibiza. ([deixalles.org](https://deixalles.org/es/centros-y-tiendas-de-segunda-mano/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| Reciclajes Textiles Solidarios / Retexsol | [Moda re- operator page](https://modare.org/socios/retexsol-modare-ibiza/) | Spain | Runs a textile collection and resale operation in Ibiza and Formentera, with documented preparation for reuse and a second-hand outlet. ([modare.org](https://modare.org/socios/retexsol-modare-ibiza/?utm_source=openai)) | `PRODUCT_CATEGORY` |\n| New Percentil | [percentil.com](https://percentil.com/) | Spain | Managed resale rather than a peer-to-peer marketplace: physically receives, filters and fulfils used clothing from its Madrid warehouse and offers resale services to retailers. ([percentil.com](https://percentil.com/empresas?utm_source=openai)) | `PRODUCT_CATEGORY` |\n\n## Additional leads to verify\n\n| Company | Website | Country | Evidence URLs and what remains uncertain | Proposed relevance |\n|---|---|---|---|---|\n| Mobacotex | [mobacotexropausada.com](https://www.mobacotexropausada.com/) | Spain | Names England as a source and advertises sorted and unsorted wholesale stock, but also says it exports all output. Confirm sales to Spanish buyers and availability of English unsorted lots. ([mobacotexropausada.com](https://www.mobacotexropausada.com/?utm_source=openai)) | `UNKNOWN` |\n| TM Ropa Usada | [tmropausada.com](https://tmropausada.com/) | Spain | Onil website lists English sourcing, original unsorted stock and local-market orders. Its operator could not be distinguished confidently from TextilesMARK/Europack; do not count it as a separate supplier until checked. ([tmropausada.com](https://tmropausada.com/?utm_source=openai)) | `UNKNOWN` |\n| A.M.K. Ouardani Recuperaciones Textiles | — | Spain | Trade listings describe wholesale by the kilo and grading of UK-origin stock, but give different Spanish locations. Confirm the operating site and domestic sales channel. ([europages.es](https://www.europages.es/AMK-OUARDANI-RECUPERACIONES-TEXTILES/ESP195249-000012261001.html?utm_source=openai)) | `UNKNOWN` |\n| Texlimca / Wippy | [texlimca.com](https://texlimca.com/) | Spain | Documents sorting and preparation of wearable textiles for reuse in Spain. A current commercial offer for whole garments, distinct from industrial textile products, was not verified. ([texlimca.com](https://texlimca.com/circularidad-textil?utm_source=openai)) | `UNKNOWN` |\n| Oro Afretex | [oroafretex.com](https://www.oroafretex.com/) | Spain | Website and historical trade evidence support used-clothing recovery and trade. Confirm the current domestic offer and the role of linked operator Aymantex. ([oroafretex.com](https://www.oroafretex.com/)) | `UNKNOWN` |\n| Texalia Recycling | — | Spain | Supplier profile describes commercial grading of European used clothing, but its sales description refers to Madrid while its listed base is Xeresa. Confirm the site and domestic wholesale terms. ([europages.es](https://www.europages.es/TEXALIA-RECYCLING-SL/00000005390424-710440001.html?utm_source=openai)) | `UNKNOWN` |\n| Factory 2 Hand | — | Spain | Barcelona-area company profile describes an industrial sorter supplying shops and market traders. Current trading activity was not independently confirmed. ([europages.es](https://www.europages.es/FACTORY-2-HAND-SLU/00000004662805-463896001.html?utm_source=openai)) | `UNKNOWN` |\n| Meditex Reciclaje | — | Spain | A Madrid regional document confirms a preparation-for-reuse facility; a trade profile advertises bulk clothing. Confirm whether it still sells wearable stock to Spanish wholesale buyers. ([comunidad.madrid](https://www.comunidad.madrid/sites/default/files/doc/medio-ambiente/listados_gestores_registro_residuos_no_peligros_0_22.pdf?utm_source=openai#page=280)) | `UNKNOWN` |\n| Reciclados Textiles Levantina | — | Spain | Crevillente listing offers classified used clothing in bales for Africa. Domestic buyers were not documented. ([europages.es](https://www.europages.es/RECICLADOS-TEXTILES-LEVANTINA-SL/00000004640668-449966001.html)) | `UNKNOWN` |\n| Continental Frip Spain | — | Spain | Alcoy trade profile describes import and sale of used clothing. The current domestic offer was not independently verified. ([europages.fr](https://www.europages.fr/CONTINENTAL-FRIP-SPAIN-SL/00000004455033-305790001.html?utm_source=openai)) | `UNKNOWN` |\n| Samytex Trading | [samytextreding.wixsite.com/samytex](https://samytextreding.wixsite.com/samytex) | Spain | Muro de Alcoy website describes grading and commercial baling, mainly for export. Confirm current Spanish trade sales. ([samytextreding.wixsite.com](https://samytextreding.wixsite.com/samytex?utm_source=openai)) | `UNKNOWN` |\n| Kiloutlet | — | Spain | Vilanova i la Geltrú supplier profile advertises sorting and sales to second-hand retailers. Current operations and Spanish buyer activity were not independently verified. ([europages.es](https://www.europages.es/KILOUTLET/00000004626944-435106001.html)) | `UNKNOWN` |\n| Texcompany Vintage Paradise | — | Spain | Paterna supplier profile advertises bulk grading and export of second-hand garments. Current domestic sales were not verified. ([europages.es](https://www.europages.es/TEXCOMPANY-VINTAGE-PARADISE-SL/00000003633611-90101001.html)) | `UNKNOWN` |\n| Textile Aberkanetex | — | Spain | Cocentaina profile advertises graded used clothing in bales for export; confirm whether it also supplies Spanish buyers. ([europages.es](https://www.europages.es/TEXTILE-ABERKANETEX/00000005469823-843377001.html)) | `UNKNOWN` |\n| Textialcoy | [textialcoy.com](https://textialcoy.com/) — directory-listed | Spain | Local listing identifies it as a used-clothing wholesaler. The company site and current offering could not be verified. ([cocentaina.cataloxy.es](https://cocentaina.cataloxy.es/firms/www.textialcoy.com.htm?utm_source=openai)) | `UNKNOWN` |\n| Conor Original Trading | — | Spain | Sevilla listing describes facilitating transactions in original and sorted clothing. It is unclear whether it sells stock itself or only provides brokerage and quality services. ([europages.es](https://www.europages.es/empresas/espa%C3%B1a/pg-2/textil-recuperacion-y-reciclaje.html)) | `UNKNOWN` |\n| Isonorte Empleo | [isonorte.org](https://isonorte.org/) | Spain | Describes a sorting warehouse and second-hand outlets on La Palma. December 2025 reporting documented a substantial reduction in collection, so current throughput needs verification. ([isonorte.org](https://isonorte.org/isonorte-empleo/recogida-y-reutilizacion/?utm_source=openai)) | `UNKNOWN` |\n\n**Research performed:** I ran live searches in Spanish and English, with follow-up searches in Catalan and French. I checked supplier catalogues, wholesale profiles, operator reports and public documents for evidence of commercial volumes, sorting infrastructure, and sales channels serving Spain. Generic worldwide shipping was not treated as Spanish-market proof. I kept weaker leads separate, grouped likely aliases where the evidence supported it, and did not buy any reports or databases. **External research spend: €0.**\n\nFor an England-only procurement enquiry, start with **Fashion Inc** and **Clothes Relief**. For a Spanish counterparty, **Chikatex**, **RopaExport**, and the **Europack/TextilesMARK** cluster are the strongest leads to ask about a separately identified English original lot. Request written confirmation of the collection geography, whether any garments are removed or graded, and whether the lot is available in pressed bales, Botany bags, or both. ([fashioninc.org.uk](https://fashioninc.org.uk/export?utm_source=openai))",
+          "type": "output_text",
+          "logprobs": [],
+          "annotations": [
+            {
+              "url": "https://fashioninc.org.uk/export?utm_source=openai",
+              "type": "url_citation",
+              "title": "Export | Fashion Inc - Second-Hand Clothing Wholesale",
+              "end_index": 596,
+              "start_index": 523
+            },
+            {
+              "url": "https://fashioninc.org.uk/export?utm_source=openai",
+              "type": "url_citation",
+              "title": "Export | Fashion Inc - Second-Hand Clothing Wholesale",
+              "end_index": 1678,
+              "start_index": 1605
+            },
+            {
+              "url": "https://clothesrelief.co.uk/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Clothes Relief - Clothing collection organisation in UK",
+              "end_index": 2121,
+              "start_index": 2050
+            },
+            {
+              "url": "https://www.chikatex.com/",
+              "type": "url_citation",
+              "title": "Welcome to CHIKATEX SL Used Clothing - Chikatex",
+              "end_index": 2614,
+              "start_index": 2571
+            },
+            {
+              "url": "https://milmodelitos.es/empresa-ropa-usada-exportacion-importacion-contenedores/",
+              "type": "url_citation",
+              "title": "Empresa Ropa Usada. Exportación-Importación Contenedores Ropa Usada",
+              "end_index": 3054,
+              "start_index": 2953
+            },
+            {
+              "url": "https://mayoristaropausada.es/empresa-ropa-usada-outlet-productos/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Empresa Ropa Usada y Outlet. Productos - Alrich Empresa de Ropa Usada y Outlet",
+              "end_index": 3431,
+              "start_index": 3320
+            },
+            {
+              "url": "https://ropaexport.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "RopaExport | Mayorista de ropa usada y vintage · Alcoy, España",
+              "end_index": 3794,
+              "start_index": 3733
+            },
+            {
+              "url": "https://www.ropatextrading.es/en.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "Ropatex Trading SLU | Wholesale Used Clothing | Graded Second Hand Clothes Supplier",
+              "end_index": 4113,
+              "start_index": 4035
+            },
+            {
+              "url": "https://www.atratex.com/almacenes-de-ropa-de-segunda-mano/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Mayorista de ropa usada por kilos",
+              "end_index": 4445,
+              "start_index": 4352
+            },
+            {
+              "url": "https://www.empresaropausadaeuropack.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "EMPRESA Compra venta Exportación 'ropa usada'",
+              "end_index": 5037,
+              "start_index": 4944
+            },
+            {
+              "url": "https://hadatex.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Inicio - HADATEX",
+              "end_index": 5347,
+              "start_index": 5292
+            },
+            {
+              "url": "https://ropausadaalpormayor.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Inicio - Ropa usada al por mayor",
+              "end_index": 5753,
+              "start_index": 5674
+            },
+            {
+              "url": "https://www.ropausada-stocks.com/",
+              "type": "url_citation",
+              "title": "Carmen Look S.L. - Venta y exportación al por mayor de ropa usada a peso (por kilos) y ropa de liquidación-stocks",
+              "end_index": 6071,
+              "start_index": 6012
+            },
+            {
+              "url": "https://www.europages.es/INTERTEX-SL/00000004618134-428114001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "INTERTEX SL | Gestión de residuos y reciclaje | Europages",
+              "end_index": 6422,
+              "start_index": 6320
+            },
+            {
+              "url": "https://www.proveedores.com/proveedores/lazaartex/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Lazaartex",
+              "end_index": 6741,
+              "start_index": 6652
+            },
+            {
+              "url": "https://armittex.webnode.es/%C2%BFquienes-somos/?utm_source=openai",
+              "type": "url_citation",
+              "title": "¿Quiénes somos? :: Armittex",
+              "end_index": 7063,
+              "start_index": 6972
+            },
+            {
+              "url": "https://toofay.wixsite.com/toofay?utm_source=openai",
+              "type": "url_citation",
+              "title": "NUESTRO GRUPO | toofay",
+              "end_index": 7412,
+              "start_index": 7337
+            },
+            {
+              "url": "https://www.europages.es/TEXTILABOUZ/00000004622125-431390001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "TEXTILABOUZ | Prendas de vestir y accesorios | Europages",
+              "end_index": 7737,
+              "start_index": 7635
+            },
+            {
+              "url": "https://www.europages.es/TEXTILES-AYMAN/00000004603211-417161001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "TEXTILES AYMAN | Textiles en Fuenlabrada-Madrid | Europages",
+              "end_index": 8045,
+              "start_index": 7940
+            },
+            {
+              "url": "https://www.europages.es/AMIRTEX/00000004597897-414275001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "AMIRTEX en Cocentaina – Ropa para niños | Europages",
+              "end_index": 8312,
+              "start_index": 8214
+            },
+            {
+              "url": "https://www.europages.es/ABARAN-TEXTIL-ROPA-USADA-DE-CALIDAD/00000005270071-584158001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "ABARAN TEXTIL ROPA USADA DE CALIDAD | Europages",
+              "end_index": 8729,
+              "start_index": 8603
+            },
+            {
+              "url": "https://mohsintex.com/sobre-nosotros/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Sobre nosotros - Mohsintex",
+              "end_index": 9085,
+              "start_index": 9011
+            },
+            {
+              "url": "https://www.europages.es/MANSANA-ADAMS-IMPORT-EXPORT-SL/00000004753272-538962001.html",
+              "type": "url_citation",
+              "title": "MANSANA ADAMS IMPORT EXPORT SL | Europages",
+              "end_index": 9375,
+              "start_index": 9272
+            },
+            {
+              "url": "https://insertega.org/wp-content/uploads/2023/06/INFORME-DE-DESEMPENO-AMBIENTAL_20230307.pdf?utm_source=openai#page=1",
+              "type": "url_citation",
+              "title": "<visual_element id=\"e1\">",
+              "end_index": 9748,
+              "start_index": 9612
+            },
+            {
+              "url": "https://www.eastwest.es/wp-content/uploads/2024/05/DECLARACION-AMBIENTAL-2022_VALIDADA.pdf?utm_source=openai#page=6",
+              "type": "url_citation",
+              "title": "DECLARACIÓN",
+              "end_index": 10110,
+              "start_index": 9978
+            },
+            {
+              "url": "https://www.nbvintagewholesale.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Ropa vintage al por mayor · Pack 10 kg 150 € y fardo 20 kg | NB Vintage",
+              "end_index": 10431,
+              "start_index": 10350
+            },
+            {
+              "url": "https://atemporalvintage.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Atemporal Vintage | Ropa Vintage al por Mayor y Lotes de Segunda Mano",
+              "end_index": 10730,
+              "start_index": 10657
+            },
+            {
+              "url": "https://vintage4originals.com/pages/ropa-vintage-al-por-mayor-valencia?utm_source=openai",
+              "type": "url_citation",
+              "title": "Ropa vintage al por mayor en Valencia | Vintage4Originals",
+              "end_index": 11073,
+              "start_index": 10958
+            },
+            {
+              "url": "https://vintagewholesalespain.com/collections/kilosales?utm_source=openai",
+              "type": "url_citation",
+              "title": "KILOSALE – Vintage Wholesale Spain SL",
+              "end_index": 11392,
+              "start_index": 11288
+            },
+            {
+              "url": "https://tvwvintagewholesale.com/es/pages/services?utm_source=openai",
+              "type": "url_citation",
+              "title": "Handpicking – TVW Vintage Wholesale Clothing",
+              "end_index": 11728,
+              "start_index": 11632
+            },
+            {
+              "url": "https://www.vintagealpormayor.es/?utm_source=openai",
+              "type": "url_citation",
+              "title": "BHD Vintage S.L. - Ropa vintage al por mayor.",
+              "end_index": 12004,
+              "start_index": 11927
+            },
+            {
+              "url": "https://www.tuproveedorvintage.com/pages/mayorista-ropa-vintage-vinted?utm_source=openai",
+              "type": "url_citation",
+              "title": "Mayorista de Ropa Vintage para Vinted | Tu Proveedor Vintage",
+              "end_index": 12363,
+              "start_index": 12247
+            },
+            {
+              "url": "https://modare.org/socios/",
+              "type": "url_citation",
+              "title": "Directorio de socios | Encuentra tu tienda Moda re- más cercana",
+              "end_index": 12734,
+              "start_index": 12692
+            },
+            {
+              "url": "https://www.humana-spain.org/que-hacemos/medio-ambiente/?utm_source=openai",
+              "type": "url_citation",
+              "title": "HUMANA - Medio ambiente",
+              "end_index": 13166,
+              "start_index": 13070
+            },
+            {
+              "url": "https://modare.org/preguntas-frecuentes/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Preguntas frecuentes | Moda re-",
+              "end_index": 13430,
+              "start_index": 13356
+            },
+            {
+              "url": "https://www.koopera.org/participa/dona-ropa/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Dona - koopera.org",
+              "end_index": 13761,
+              "start_index": 13682
+            },
+            {
+              "url": "https://www.formacioitreball.org/es/formacio-i-treball-renueva-su-tienda-buque-insignia-botiga-amiga-con-moda-re/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Formació i Treball renueva su tienda buque insignia Botiga Amiga con Moda re- Formació i Treball",
+              "end_index": 14142,
+              "start_index": 13985
+            },
+            {
+              "url": "https://www.circularsecondhand.org/es/nosotros/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Nosotros | Circular Second Hand",
+              "end_index": 14486,
+              "start_index": 14393
+            },
+            {
+              "url": "https://www.robaamiga.cat/es/tiendas/porque-las-tiendas/?utm_source=openai",
+              "type": "url_citation",
+              "title": "¿Porqué las tiendas? - Roba Amiga",
+              "end_index": 14807,
+              "start_index": 14714
+            },
+            {
+              "url": "https://arroupa.com/about/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Somos - Arroupa",
+              "end_index": 15058,
+              "start_index": 14997
+            },
+            {
+              "url": "https://caritasoa.org/noticias/la-primera-tienda-moda-re-de-alicante-celebra-cinco-anos-generando-empleo-sostenibilidad-e-inclusion-social/?utm_source=openai",
+              "type": "url_citation",
+              "title": "La primera tienda Moda re- de Alicante celebra cinco años generando empleo, sostenibilidad e inclusión social - Cáritas Orihuela-Alicante",
+              "end_index": 15432,
+              "start_index": 15256
+            },
+            {
+              "url": "https://arropa.es/tiendas/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Tiendas - Arropa",
+              "end_index": 15685,
+              "start_index": 15626
+            },
+            {
+              "url": "https://modare.org/socios/atodotrapo-modare-zaragoza/?utm_source=openai",
+              "type": "url_citation",
+              "title": "A Todo Trapo | Empresa de inserción de Cáritas Zaragoza | Moda re-",
+              "end_index": 16021,
+              "start_index": 15934
+            },
+            {
+              "url": "https://www.recumadrid.es/van-los-zapatos-al-contenedor-textil-y-otras-siete-preguntas-frecuentes-sobre-el-reciclaje-de-ropa/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Preguntas sobre Reciclaje Textil | Recumadrid",
+              "end_index": 16374,
+              "start_index": 16212
+            },
+            {
+              "url": "https://emausnavarra.org/que-hacemos.php?utm_source=openai",
+              "type": "url_citation",
+              "title": "Traperos de Emaús – Qué hacemos",
+              "end_index": 16667,
+              "start_index": 16587
+            },
+            {
+              "url": "https://deixalles.org/es/centros-y-tiendas-de-segunda-mano/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Centros y tiendas de segunda mano - Deixalles",
+              "end_index": 16970,
+              "start_index": 16874
+            },
+            {
+              "url": "https://modare.org/socios/retexsol-modare-ibiza/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Reciclajes Textiles Solidarios | Empresa de inserción | Moda re- Ibiza",
+              "end_index": 17343,
+              "start_index": 17261
+            },
+            {
+              "url": "https://percentil.com/empresas?utm_source=openai",
+              "type": "url_citation",
+              "title": "Compra y vende ropa de segunda mano online - Percentil",
+              "end_index": 17679,
+              "start_index": 17612
+            },
+            {
+              "url": "https://www.mobacotexropausada.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Empresa De Ropa Usada Al Por Mayor|Exportación De Ropa De Segunda mano",
+              "end_index": 18210,
+              "start_index": 18129
+            },
+            {
+              "url": "https://tmropausada.com/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Ropa segunda mano al por mayor para todos - TMROPAUSADA : Ropa de segunda mano al por mayor % TMROPAUSADA : Ropa de segunda mano al por mayor",
+              "end_index": 18580,
+              "start_index": 18517
+            },
+            {
+              "url": "https://www.europages.es/AMK-OUARDANI-RECUPERACIONES-TEXTILES/ESP195249-000012261001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "AMK OUARDANI RECUPERACIONES TEXTILES | Europages",
+              "end_index": 18947,
+              "start_index": 18822
+            },
+            {
+              "url": "https://texlimca.com/circularidad-textil?utm_source=openai",
+              "type": "url_citation",
+              "title": "Circularidad Textil - ¿Qué se hace con la ropa usada?",
+              "end_index": 19290,
+              "start_index": 19214
+            },
+            {
+              "url": "https://www.oroafretex.com/",
+              "type": "url_citation",
+              "title": "Oro Afretex - Recuperación y reciclaje de materias textiles.",
+              "end_index": 19581,
+              "start_index": 19534
+            },
+            {
+              "url": "https://www.europages.es/TEXALIA-RECYCLING-SL/00000005390424-710440001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "TEXALIA RECYCLING SL en Xeresa – Reciclaje textil | Europages",
+              "end_index": 19937,
+              "start_index": 19826
+            },
+            {
+              "url": "https://www.europages.es/FACTORY-2-HAND-SLU/00000004662805-463896001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "FACTORY 2 HAND S.L.U. — Reciclaje textil | Europages",
+              "end_index": 20248,
+              "start_index": 20139
+            },
+            {
+              "url": "https://www.comunidad.madrid/sites/default/files/doc/medio-ambiente/listados_gestores_registro_residuos_no_peligros_0_22.pdf?utm_source=openai#page=280",
+              "type": "url_citation",
+              "title": "PHH8_20250902_085609_47.pdf",
+              "end_index": 20657,
+              "start_index": 20484
+            },
+            {
+              "url": "https://www.europages.es/RECICLADOS-TEXTILES-LEVANTINA-SL/00000004640668-449966001.html",
+              "type": "url_citation",
+              "title": "RECICLADOS TEXTILES LEVANTINA S.L – Reciclaje textil | Europages",
+              "end_index": 20933,
+              "start_index": 20828
+            },
+            {
+              "url": "https://www.europages.fr/CONTINENTAL-FRIP-SPAIN-SL/00000004455033-305790001.html?utm_source=openai",
+              "type": "url_citation",
+              "title": "CONTINENTAL FRIP SPAIN SL | Vêtements et accessoires | Europages",
+              "end_index": 21226,
+              "start_index": 21110
+            },
+            {
+              "url": "https://samytextreding.wixsite.com/samytex?utm_source=openai",
+              "type": "url_citation",
+              "title": "Samytex Treding ropa usada al mejor precio",
+              "end_index": 21563,
+              "start_index": 21471
+            },
+            {
+              "url": "https://www.europages.es/KILOUTLET/00000004626944-435106001.html",
+              "type": "url_citation",
+              "title": "KILOUTLET en Vilanova i La Geltrù, Importación-exportación - textiles y vestir, Textil - importación-exportación, Textil - recuperación y reciclaje en europages",
+              "end_index": 21858,
+              "start_index": 21776
+            },
+            {
+              "url": "https://www.europages.es/TEXCOMPANY-VINTAGE-PARADISE-SL/00000003633611-90101001.html",
+              "type": "url_citation",
+              "title": "TEXCOMPANY VINTAGE PARADISE S.L. en Paterna, Ropa usada, Textil - importación-exportación en europages",
+              "end_index": 22146,
+              "start_index": 22044
+            },
+            {
+              "url": "https://www.europages.es/TEXTILE-ABERKANETEX/00000005469823-843377001.html",
+              "type": "url_citation",
+              "title": "TEXTILE ABERKANETEX – 00000005469823 843377001 | Europages",
+              "end_index": 22410,
+              "start_index": 22318
+            },
+            {
+              "url": "https://cocentaina.cataloxy.es/firms/www.textialcoy.com.htm?utm_source=openai",
+              "type": "url_citation",
+              "title": "Textialcoy, Cocentaina: página web oficial, dirección, contactos — Directorio de empresas Cataloxy.es",
+              "end_index": 22736,
+              "start_index": 22631
+            },
+            {
+              "url": "https://www.europages.es/empresas/espa%C3%B1a/pg-2/textil-recuperacion-y-reciclaje.html",
+              "type": "url_citation",
+              "title": "Textil recuperacion y reciclaje España | Empresas y proveedores B2B | europages",
+              "end_index": 23073,
+              "start_index": 22968
+            },
+            {
+              "url": "https://isonorte.org/isonorte-empleo/recogida-y-reutilizacion/?utm_source=openai",
+              "type": "url_citation",
+              "title": "Recogida y Reutilización – Fundación Isonorte Empleo",
+              "end_index": 23437,
+              "start_index": 23339
+            },
+            {
+              "url": "https://fashioninc.org.uk/export?utm_source=openai",
+              "type": "url_citation",
+              "title": "Export | Fashion Inc - Second-Hand Clothing Wholesale",
+              "end_index": 24504,
+              "start_index": 24431
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
