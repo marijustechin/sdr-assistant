@@ -1083,6 +1083,126 @@ const STAGE05_V3_RERUN_RESULTS = [
   },
 ];
 
+const STAGE05_INCOMPLETE_JOB = job({
+  id: 'job-stage05-incomplete',
+  productId: 'p-long',
+  country: 'Spain',
+  status: 'COMPLETED',
+  createdAt: '2026-12-15T14:00:00.000Z',
+  updatedAt: '2026-12-15T14:47:00.000Z',
+  result: V2_RESULT,
+});
+const STAGE05_WAITING_JOB = job({
+  id: 'job-stage05-waiting',
+  productId: 'p-long',
+  country: 'Spain',
+  status: 'COMPLETED',
+  createdAt: '2026-12-15T14:00:00.000Z',
+  updatedAt: '2026-12-15T14:47:00.000Z',
+  result: V2_RESULT,
+});
+
+const STAGE05_INCOMPLETE_RUN_ID = 'run-stage05-incomplete-e2e';
+const STAGE05_INCOMPLETE_RECOVERED_RUN_ID =
+  'run-stage05-incomplete-recovered-e2e';
+const STAGE05_INCOMPLETE_RUN = {
+  ...STAGE05_RUN,
+  id: STAGE05_INCOMPLETE_RUN_ID,
+  researchId: 'job-stage05-incomplete',
+  targetCountry: 'Spain',
+  qualificationVersion: 'contact-discovery-v3.1',
+  policyVersion: 'contact-discovery-v3-policy-v1',
+  promptVersion: 'contact-discovery-v3-prompt-v1',
+  inputFingerprint: 'stage05-incomplete-e2e',
+  companyCount: 63,
+  processedCount: 63,
+  acceptedCount: 46,
+  excludedCount: 17,
+  technicalFailureCount: 23,
+  usage: {
+    ...STAGE05_RUN.usage,
+    firecrawlRequests: 159,
+    firecrawlRateLimitResponses: 28,
+    firecrawlRetries: 23,
+    firecrawlWaitMs: 380_000,
+    firecrawlRecoveredRequests: 0,
+    firecrawlRateLimitFailures: 23,
+    firecrawlCooldownUntil: 0,
+  },
+  startedAt: '2026-12-15T14:44:57.000Z',
+  completedAt: '2026-12-15T14:47:24.000Z',
+  publishedAt: null,
+  error:
+    'Contact Discovery is incomplete: unresolved technical failures remain.',
+  incomplete: true,
+};
+const STAGE05_INCOMPLETE_RUNNING_RUN = {
+  ...STAGE05_INCOMPLETE_RUN,
+  id: STAGE05_INCOMPLETE_RECOVERED_RUN_ID,
+  status: 'RUNNING',
+  completedAt: null,
+  publishedAt: null,
+  error: null,
+  incomplete: false,
+};
+const STAGE05_INCOMPLETE_COMPLETED_RUN = {
+  ...STAGE05_INCOMPLETE_RUNNING_RUN,
+  status: 'COMPLETED',
+  companyCount: 63,
+  processedCount: 63,
+  acceptedCount: 63,
+  excludedCount: 0,
+  technicalFailureCount: 0,
+  usage: {
+    ...STAGE05_INCOMPLETE_RUNNING_RUN.usage,
+    firecrawlRateLimitFailures: 0,
+  },
+  startedAt: '2026-12-15T15:00:00.000Z',
+  completedAt: '2026-12-15T15:02:00.000Z',
+  publishedAt: '2026-12-15T15:02:00.000Z',
+};
+const STAGE05_INCOMPLETE_RECOVERED_RESULTS = STAGE05_V3_RERUN_RESULTS.map(
+  (row, index) => ({
+    ...row,
+    id: `stage05-incomplete-recovered-result-${index}`,
+    runId: STAGE05_INCOMPLETE_RECOVERED_RUN_ID,
+    source: {
+      ...row.source,
+      researchId: 'job-stage05-incomplete',
+    },
+  }),
+);
+
+const STAGE05_WAITING_RUN_ID = 'run-stage05-waiting-e2e';
+const STAGE05_WAITING_RUN = {
+  ...STAGE05_RUN,
+  id: STAGE05_WAITING_RUN_ID,
+  researchId: 'job-stage05-waiting',
+  status: 'RUNNING',
+  companyCount: 63,
+  processedCount: 40,
+  acceptedCount: 30,
+  excludedCount: 10,
+  technicalFailureCount: 0,
+  usage: {
+    ...STAGE05_RUN.usage,
+    firecrawlRequests: 120,
+    firecrawlRateLimitResponses: 5,
+    firecrawlRetries: 5,
+    firecrawlWaitMs: 60_000,
+    firecrawlRecoveredRequests: 5,
+    firecrawlCooldownUntil: 0,
+  },
+  startedAt: '2026-12-15T15:10:00.000Z',
+  completedAt: null,
+  publishedAt: null,
+};
+
+let stage05IncompleteRecovery = {
+  stage: 'INCOMPLETE',
+  polls: 0,
+};
+
 /**
  * Prepared recipient queue for `job-profiles`.
  *
@@ -2174,7 +2294,67 @@ function stage05RerunEligibility(researchId) {
     };
   }
 
+  if (researchId === 'job-stage05-incomplete') {
+    const active =
+      stage05IncompleteRecovery.stage === 'RUNNING'
+        ? STAGE05_INCOMPLETE_RECOVERED_RUN_ID
+        : null;
+    const publishedRunId =
+      stage05IncompleteRecovery.stage === 'COMPLETED'
+        ? STAGE05_INCOMPLETE_RECOVERED_RUN_ID
+        : STAGE05_V3_RUN_ID;
+
+    return {
+      eligible: active === null,
+      candidateCount: 63,
+      blockingReasons: active === null ? [] : ['CONTACT_DISCOVERY_ACTIVE'],
+      activeRunId: active,
+      publishedRunId,
+    };
+  }
+
+  if (researchId === 'job-stage05-waiting') {
+    return {
+      eligible: false,
+      candidateCount: 63,
+      blockingReasons: ['CONTACT_DISCOVERY_ACTIVE'],
+      activeRunId: STAGE05_WAITING_RUN_ID,
+      publishedRunId: STAGE05_V3_RUN_ID,
+    };
+  }
+
   return null;
+}
+
+function stage05WaitingRun() {
+  return {
+    ...STAGE05_WAITING_RUN,
+    usage: {
+      ...STAGE05_WAITING_RUN.usage,
+      firecrawlCooldownUntil: Date.now() + 18_000,
+    },
+  };
+}
+
+function stage05IncompleteLatest() {
+  if (stage05IncompleteRecovery.stage === 'INCOMPLETE') {
+    return STAGE05_INCOMPLETE_RUN;
+  }
+  if (stage05IncompleteRecovery.stage === 'RUNNING') {
+    stage05IncompleteRecovery.polls += 1;
+    if (stage05IncompleteRecovery.polls >= 2) {
+      stage05IncompleteRecovery.stage = 'COMPLETED';
+      return STAGE05_INCOMPLETE_COMPLETED_RUN;
+    }
+    return STAGE05_INCOMPLETE_RUNNING_RUN;
+  }
+  return STAGE05_INCOMPLETE_COMPLETED_RUN;
+}
+
+function stage05IncompletePublished() {
+  return stage05IncompleteRecovery.stage === 'COMPLETED'
+    ? STAGE05_INCOMPLETE_COMPLETED_RUN
+    : STAGE05_V3_RUN;
 }
 
 function advanceStage05Rerun(researchId) {
@@ -2237,6 +2417,7 @@ function reset() {
   recipientCheckStates.clear();
   recipientCheckSequence = 0;
   contactDiscoveryReruns.clear();
+  stage05IncompleteRecovery = { stage: 'INCOMPLETE', polls: 0 };
   suppressions.length = 0;
   suppressionSequence = 0;
   recipientQueueItems = structuredClone(INITIAL_RECIPIENT_QUEUE_ITEMS);
@@ -3279,6 +3460,12 @@ const server = createServer(async (request, response) => {
         advanceStage05Rerun('job-stage05-v3') ?? STAGE05_V3_RUN,
       );
     }
+    if (id === 'job-stage05-incomplete') {
+      return send(response, 200, stage05IncompleteLatest());
+    }
+    if (id === 'job-stage05-waiting') {
+      return send(response, 200, stage05WaitingRun());
+    }
     if (id === 'job-stage05-running')
       return send(response, 200, STAGE05_RUNNING);
     return notFound(response, 'No Stage 05 result exists for this research.');
@@ -3300,6 +3487,12 @@ const server = createServer(async (request, response) => {
           : STAGE05_V3_RUN,
       );
     }
+    if (id === 'job-stage05-incomplete') {
+      return send(response, 200, stage05IncompletePublished());
+    }
+    if (id === 'job-stage05-waiting') {
+      return send(response, 200, STAGE05_V3_RUN);
+    }
     return notFound(response, 'No published Stage 05 result exists.');
   }
 
@@ -3309,23 +3502,47 @@ const server = createServer(async (request, response) => {
   if (stage05ResultsMatch !== null && method === 'GET') {
     const runId = decodeURIComponent(stage05ResultsMatch[1]);
     const rerunMatch = runId.startsWith(`${STAGE05_V3_RERUN_RUN_ID}-`);
+    const incompleteRecovered = runId === STAGE05_INCOMPLETE_RECOVERED_RUN_ID;
     if (
       runId !== STAGE05_RUN_ID &&
       runId !== STAGE05_V3_RUN_ID &&
-      !rerunMatch
+      !rerunMatch &&
+      !incompleteRecovered
     ) {
       return notFound(response, 'Run not found.');
     }
     const decision = url.searchParams.get('decision') ?? 'ACCEPTED';
-    const rows = rerunMatch
-      ? STAGE05_V3_RERUN_RESULTS.map((row) => ({ ...row, runId }))
-      : runId === STAGE05_V3_RUN_ID
-        ? STAGE05_V3_RESULTS
-        : STAGE05_RESULTS;
+    const rows = incompleteRecovered
+      ? STAGE05_INCOMPLETE_RECOVERED_RESULTS
+      : rerunMatch
+        ? STAGE05_V3_RERUN_RESULTS.map((row) => ({ ...row, runId }))
+        : runId === STAGE05_V3_RUN_ID
+          ? STAGE05_V3_RESULTS
+          : STAGE05_RESULTS;
     return send(response, 200, {
       items: rows.filter((item) => item.decision === decision),
       nextCursor: null,
     });
+  }
+
+  const contactDiscoveryResumeMatch =
+    /^\/lead-qualification-runs\/([^/]+)\/resume$/.exec(path);
+
+  if (contactDiscoveryResumeMatch !== null && method === 'POST') {
+    const runId = decodeURIComponent(contactDiscoveryResumeMatch[1]);
+    if (runId !== STAGE05_INCOMPLETE_RUN_ID) {
+      return notFound(response, 'Run not found.');
+    }
+    if (stage05IncompleteRecovery.stage !== 'INCOMPLETE') {
+      return send(response, 409, {
+        statusCode: 409,
+        message: 'The Contact Discovery run cannot be resumed.',
+        error: 'Conflict',
+      });
+    }
+
+    stage05IncompleteRecovery = { stage: 'RUNNING', polls: 0 };
+    return send(response, 202, STAGE05_INCOMPLETE_RUNNING_RUN);
   }
 
   const contactDiscoveryRerunMatch =
@@ -3369,6 +3586,12 @@ const server = createServer(async (request, response) => {
 
     if (id === 'job-stage05-running') {
       return send(response, 200, STAGE05_RUNNING_JOB);
+    }
+    if (id === 'job-stage05-incomplete') {
+      return send(response, 200, STAGE05_INCOMPLETE_JOB);
+    }
+    if (id === 'job-stage05-waiting') {
+      return send(response, 200, STAGE05_WAITING_JOB);
     }
     if (id === 'job-candidates') {
       return send(response, 200, CANDIDATES_JOB);

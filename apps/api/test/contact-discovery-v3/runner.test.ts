@@ -142,6 +142,51 @@ describe('Contact Discovery V3 runner', () => {
     expect(result.pages).toHaveLength(2);
   });
 
+  it('records Firecrawl retry diagnostics in company usage', async () => {
+    const base = deps({
+      pages: {
+        'https://alpha.example/': HOMEPAGE,
+        'https://alpha.example/kontakti': CONTACT_PAGE,
+      },
+      answers: [
+        answer([
+          {
+            email: 'info@alpha.example',
+            kind: 'general',
+            sourceUrl: 'https://alpha.example/kontakti',
+            quote: 'Susisiekite: info@alpha.example.',
+            belongsToCompany: 'yes',
+            sourceType: 'first-party',
+          },
+        ]),
+      ],
+    });
+    const result = await discoverCompany({
+      company: company(),
+      source: source(),
+      limits: LIMITS,
+      deps: {
+        ...base,
+        scrapePage: async (url, diagnostics) => {
+          if (diagnostics !== undefined) {
+            diagnostics.requests += 1;
+            diagnostics.rateLimitResponses += 1;
+            diagnostics.retries += 1;
+            diagnostics.waitMs += 250;
+            diagnostics.recoveredRequests += 1;
+          }
+          return url === 'https://alpha.example/' ? HOMEPAGE : CONTACT_PAGE;
+        },
+      },
+    });
+
+    expect(result.usage.firecrawlRequests).toBe(2);
+    expect(result.usage.firecrawlRateLimitResponses).toBe(2);
+    expect(result.usage.firecrawlRetries).toBe(2);
+    expect(result.usage.firecrawlWaitMs).toBe(500);
+    expect(result.usage.firecrawlRecoveredRequests).toBe(2);
+  });
+
   it('keeps a clearly assigned catalogue contact and does not require a second source', async () => {
     const catalogue: ContactPage = {
       url: 'https://catalog.example/alpha-sia',
@@ -321,6 +366,53 @@ describe('Contact Discovery V3 runner', () => {
     expect(result.error).toContain('provider unavailable');
     expect(result.contacts).toHaveLength(0);
     expect(result.commercialFit).toBe('uncertain');
+  });
+
+  it('keeps a company successful when one page fails but alternative evidence succeeded', async () => {
+    const base = deps({
+      pages: { 'https://alpha.example/': HOMEPAGE },
+      answers: [answer([]), answer([])],
+    });
+    const result = await discoverCompany({
+      company: company(),
+      source: source(),
+      limits: LIMITS,
+      deps: {
+        ...base,
+        scrapePage: async (url) => {
+          if (url === 'https://alpha.example/kontakti') {
+            throw new Error('Firecrawl scrape error 429: rate limited');
+          }
+          return HOMEPAGE;
+        },
+      },
+    });
+
+    expect(result.technicalFailure).toBe(false);
+    expect(result.error).toBeNull();
+    expect(result.pages).toHaveLength(1);
+    expect(result.usage.fetches).toBe(1);
+  });
+
+  it('does not persist raw provider payloads in company diagnostics', async () => {
+    const base = deps({});
+    const result = await discoverCompany({
+      company: company(),
+      source: source(),
+      limits: LIMITS,
+      deps: {
+        ...base,
+        scrapePage: async () => {
+          throw new Error(
+            'Firecrawl scrape error 500: {"token":"synthetic-secret"}',
+          );
+        },
+      },
+    });
+
+    expect(result.technicalFailure).toBe(true);
+    expect(result.error).toBe('Firecrawl scrape error 500:');
+    expect(result.error).not.toContain('synthetic-secret');
   });
 
   it('caps the response at three contacts and drops invented or unsupported ones', async () => {

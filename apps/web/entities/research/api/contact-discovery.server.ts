@@ -21,3 +21,18 @@ export function rerunContactDiscovery(
     stage05RunSchema,
   );
 }
+
+/**
+ * Resumes an incomplete Contact Discovery run through the existing run resume
+ * endpoint. The API keeps completed company results and retries only unresolved
+ * work; this operation cannot publish until the run completes.
+ */
+export function resumeContactDiscovery(
+  runId: string,
+): Promise<ApiResult<Stage05Run>> {
+  return postJson(
+    `${apiUrl}/lead-qualification-runs/${encodeURIComponent(runId)}/resume`,
+    undefined,
+    stage05RunSchema,
+  );
+}

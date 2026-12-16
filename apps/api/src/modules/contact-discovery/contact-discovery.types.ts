@@ -155,6 +155,19 @@ export type ContactDiscoveryUsage = {
   contactsConfirmed: number;
   contactsUnconfirmed: number;
   technicalFailures: number;
+  firecrawlRequests: number;
+  firecrawlRateLimitResponses: number;
+  firecrawlRetries: number;
+  firecrawlWaitMs: number;
+  firecrawlRecoveredRequests: number;
+  firecrawlRateLimitFailures: number;
+  firecrawlAuthenticationFailures: number;
+  firecrawlCreditFailures: number;
+  firecrawlTimeoutFailures: number;
+  firecrawlNetworkFailures: number;
+  firecrawlPermanentFailures: number;
+  firecrawlValidationFailures: number;
+  firecrawlCooldownUntil: number;
 };
 
 export function emptyUsage(): ContactDiscoveryUsage {
@@ -168,6 +181,19 @@ export function emptyUsage(): ContactDiscoveryUsage {
     contactsConfirmed: 0,
     contactsUnconfirmed: 0,
     technicalFailures: 0,
+    firecrawlRequests: 0,
+    firecrawlRateLimitResponses: 0,
+    firecrawlRetries: 0,
+    firecrawlWaitMs: 0,
+    firecrawlRecoveredRequests: 0,
+    firecrawlRateLimitFailures: 0,
+    firecrawlAuthenticationFailures: 0,
+    firecrawlCreditFailures: 0,
+    firecrawlTimeoutFailures: 0,
+    firecrawlNetworkFailures: 0,
+    firecrawlPermanentFailures: 0,
+    firecrawlValidationFailures: 0,
+    firecrawlCooldownUntil: 0,
   };
 }
 
@@ -184,6 +210,23 @@ export function addUsage(
   target.contactsConfirmed += source.contactsConfirmed;
   target.contactsUnconfirmed += source.contactsUnconfirmed;
   target.technicalFailures += source.technicalFailures;
+  target.firecrawlRequests += source.firecrawlRequests;
+  target.firecrawlRateLimitResponses += source.firecrawlRateLimitResponses;
+  target.firecrawlRetries += source.firecrawlRetries;
+  target.firecrawlWaitMs += source.firecrawlWaitMs;
+  target.firecrawlRecoveredRequests += source.firecrawlRecoveredRequests;
+  target.firecrawlRateLimitFailures += source.firecrawlRateLimitFailures;
+  target.firecrawlAuthenticationFailures +=
+    source.firecrawlAuthenticationFailures;
+  target.firecrawlCreditFailures += source.firecrawlCreditFailures;
+  target.firecrawlTimeoutFailures += source.firecrawlTimeoutFailures;
+  target.firecrawlNetworkFailures += source.firecrawlNetworkFailures;
+  target.firecrawlPermanentFailures += source.firecrawlPermanentFailures;
+  target.firecrawlValidationFailures += source.firecrawlValidationFailures;
+  target.firecrawlCooldownUntil = Math.max(
+    target.firecrawlCooldownUntil,
+    source.firecrawlCooldownUntil,
+  );
 }
 
 export type ContactDiscoveryValidation = {
@@ -215,6 +258,21 @@ export type ContactDiscoveryMetadata = {
   readonly researchClassification: ResearchClassification;
   readonly commercialFit: CommercialFit;
   readonly commercialReason: string | null;
+  readonly providerDiagnostics: {
+    readonly firecrawlRequests: number;
+    readonly firecrawlRateLimitResponses: number;
+    readonly firecrawlRetries: number;
+    readonly firecrawlWaitMs: number;
+    readonly firecrawlRecoveredRequests: number;
+    readonly firecrawlRateLimitFailures: number;
+    readonly firecrawlAuthenticationFailures: number;
+    readonly firecrawlCreditFailures: number;
+    readonly firecrawlTimeoutFailures: number;
+    readonly firecrawlNetworkFailures: number;
+    readonly firecrawlPermanentFailures: number;
+    readonly firecrawlValidationFailures: number;
+    readonly technicalFailure: boolean;
+  };
   readonly contactDiscovery: {
     readonly domain: string;
     readonly companyName: string;
@@ -267,6 +325,7 @@ export type ContactDiscoveryRunRecord = {
   readonly usage: Record<string, number>;
   readonly startKey: string | null;
   readonly startedAt: Date | null;
+  readonly executionLeaseUntil: Date | null;
   readonly completedAt: Date | null;
   readonly publishedAt: Date | null;
   readonly supersededAt: Date | null;

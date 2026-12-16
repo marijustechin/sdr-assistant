@@ -29,6 +29,10 @@ import type {
   UpdateProgressInput,
 } from '../src/modules/first-contact/first-contact.store.js';
 import { FirstContactService } from '../src/modules/first-contact/first-contact.service.js';
+import {
+  contactDiscoveryActivationBlockers,
+  contactDiscoveryActivationMessage,
+} from '../src/modules/first-contact/first-contact.contact-discovery.js';
 import type {
   AttemptRecord,
   AttachmentContent,
@@ -75,6 +79,8 @@ type ResearchRow = {
   status: ResearchStatusValue;
   country: string;
   publishedRunId: string | null;
+  latestContactDiscoveryRunId: string | null;
+  publishedContactDiscoveryTechnicalFailureCount: number;
   productId: string;
 };
 
@@ -151,11 +157,62 @@ export class InMemoryFirstContactStore implements FirstContactStore {
     country = 'Lithuania',
     productId = 'test-product',
   ): void {
-    this.researches.set(id, { id, status, country, publishedRunId, productId });
+    this.researches.set(id, {
+      id,
+      status,
+      country,
+      publishedRunId,
+      latestContactDiscoveryRunId: publishedRunId,
+      publishedContactDiscoveryTechnicalFailureCount: 0,
+      productId,
+    });
   }
 
   seedContactDiscoveryActive(researchId: string): void {
     this.activeContactDiscovery.add(researchId);
+  }
+
+  seedContactDiscoveryRuns(
+    researchId: string,
+    state: {
+      readonly latestRunId: string | null;
+      readonly publishedRunId?: string | null;
+      readonly publishedTechnicalFailureCount?: number;
+    },
+  ): void {
+    const research = this.researches.get(researchId);
+    if (research === undefined) {
+      throw new Error(`Research ${researchId} is not seeded.`);
+    }
+
+    research.latestContactDiscoveryRunId = state.latestRunId;
+    if (state.publishedRunId !== undefined) {
+      research.publishedRunId = state.publishedRunId;
+    }
+    if (state.publishedTechnicalFailureCount !== undefined) {
+      research.publishedContactDiscoveryTechnicalFailureCount =
+        state.publishedTechnicalFailureCount;
+    }
+  }
+
+  seedRecoveredContactDiscoveryPublication(
+    researchId: string,
+    runId: string,
+  ): void {
+    this.seedContactDiscoveryRuns(researchId, {
+      latestRunId: runId,
+      publishedRunId: runId,
+      publishedTechnicalFailureCount: 0,
+    });
+    const settings = this.settings.get(researchId);
+    if (settings !== undefined) {
+      settings.queueSourceRunId = runId;
+    }
+    for (const recipient of this.recipients.values()) {
+      if (recipient.researchId === researchId) {
+        recipient.sourceRunId = runId;
+      }
+    }
   }
 
   seedSettings(researchId: string, settings: Partial<SettingsRow>): void {
@@ -413,6 +470,9 @@ export class InMemoryFirstContactStore implements FirstContactStore {
       latestPublishedRunId: research.publishedRunId,
       latestPublishedRunVersion:
         research.publishedRunId === null ? null : 'contact-discovery-v3.1',
+      latestContactDiscoveryRunId: research.latestContactDiscoveryRunId,
+      publishedContactDiscoveryTechnicalFailureCount:
+        research.publishedContactDiscoveryTechnicalFailureCount,
       queueSourceRunVersion:
         queueSourceRunId === null ? null : 'contact-discovery-v3.1',
       contactDiscoveryActiveRunId: this.activeContactDiscovery.has(researchId)
@@ -538,6 +598,19 @@ export class InMemoryFirstContactStore implements FirstContactStore {
       throw new ConflictException(
         'The prepared recipient queue is not from the latest published Contact Discovery run.',
       );
+    }
+
+    const blockers = contactDiscoveryActivationBlockers({
+      activeRunId: this.activeContactDiscovery.has(input.researchId)
+        ? 'contact-discovery-run'
+        : null,
+      latestRunId: research.latestContactDiscoveryRunId,
+      latestPublishedRunId: research.publishedRunId,
+      publishedTechnicalFailureCount:
+        research.publishedContactDiscoveryTechnicalFailureCount,
+    });
+    if (blockers.length > 0) {
+      throw new ConflictException(contactDiscoveryActivationMessage(blockers[0]));
     }
   }
 
@@ -1498,6 +1571,7 @@ export function createHarness(nowIso: string = TEST_NOW): Harness {
 
 export type SeedLaunchableOptions = {
   readonly now?: string;
+  readonly runId?: string;
   readonly recipients?: readonly {
     readonly domain: string;
     readonly primaryEmail: string;
@@ -1525,14 +1599,15 @@ export function seedLaunchable(
       { domain: 'alpha.test', primaryEmail: 'sales@alpha.test' },
       { domain: 'beta.test', primaryEmail: 'info@beta.test' },
     ];
+  const runId = options.runId ?? 'run-1';
 
-  harness.store.seedResearch('research-1', 'COMPLETED', 'run-1');
+  harness.store.seedResearch('research-1', 'COMPLETED', runId);
   harness.store.seedAccount(account);
   harness.store.seedSettings('research-1', {
     emailAccountId: account.id,
     subject: 'Synthetic subject',
     body: 'Synthetic body',
-    queueSourceRunId: 'run-1',
+    queueSourceRunId: runId,
   });
 
   const recipients = seeds.map((seed, index) =>
@@ -1541,7 +1616,7 @@ export function seedLaunchable(
       companyName: seed.companyName ?? null,
       primaryEmail: seed.primaryEmail,
       alternativeEmails: seed.alternativeEmails ?? [],
-      sourceRunId: 'run-1',
+      sourceRunId: runId,
       sourceCompanyIndex: index,
     }),
   );

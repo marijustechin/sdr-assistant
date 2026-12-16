@@ -45,6 +45,10 @@ import {
 } from './first-contact.schedule.js';
 import { runFirstContactSend } from './first-contact.send.js';
 import { isPolicyConfiguredFor } from './first-contact.policy.adapter.js';
+import {
+  contactDiscoveryActivationBlockers,
+  contactDiscoveryActivationMessage,
+} from './first-contact.contact-discovery.js';
 import type { FirstContactStore } from './first-contact.store.js';
 import {
   normalizeSuppressionValue,
@@ -595,12 +599,16 @@ export class FirstContactService {
       );
     }
 
-    if (
-      context.contactDiscoveryActiveRunId !== null &&
-      context.contactDiscoveryActiveRunId !== undefined
-    ) {
+    const contactDiscoveryBlockers = contactDiscoveryActivationBlockers({
+      activeRunId: context.contactDiscoveryActiveRunId,
+      latestRunId: context.latestContactDiscoveryRunId,
+      latestPublishedRunId: context.latestPublishedRunId,
+      publishedTechnicalFailureCount:
+        context.publishedContactDiscoveryTechnicalFailureCount,
+    });
+    if (contactDiscoveryBlockers.length > 0) {
       throw new ConflictException(
-        'Contact Discovery is running for this research; wait for it to complete before starting first contact.',
+        contactDiscoveryActivationMessage(contactDiscoveryBlockers[0]),
       );
     }
 
@@ -673,12 +681,15 @@ export class FirstContactService {
       reasons.push(context.queueValidation.reason);
     }
 
-    if (
-      context.contactDiscoveryActiveRunId !== null &&
-      context.contactDiscoveryActiveRunId !== undefined
-    ) {
-      reasons.push('CONTACT_DISCOVERY_ACTIVE');
-    }
+    reasons.push(
+      ...contactDiscoveryActivationBlockers({
+        activeRunId: context.contactDiscoveryActiveRunId,
+        latestRunId: context.latestContactDiscoveryRunId,
+        latestPublishedRunId: context.latestPublishedRunId,
+        publishedTechnicalFailureCount:
+          context.publishedContactDiscoveryTechnicalFailureCount,
+      }),
+    );
 
     if (!isPolicyConfiguredFor(this.policy, context.research.id)) {
       reasons.push(FIRST_CONTACT_FAILURE.POLICY_NOT_CONFIGURED);

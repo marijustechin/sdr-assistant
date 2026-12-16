@@ -130,6 +130,7 @@ export function ResearchWorkspace({
   const stage05PublishedRunId =
     stage05.state.phase === 'running' ||
     stage05.state.phase === 'failed' ||
+    stage05.state.phase === 'incomplete' ||
     stage05.state.phase === 'completed'
       ? (stage05.state.publishedRun?.id ?? null)
       : null;
@@ -413,7 +414,8 @@ export function ResearchWorkspace({
           contacts:
             stage05.state.phase === 'completed' ||
             stage05.state.phase === 'running' ||
-            stage05.state.phase === 'failed'
+            stage05.state.phase === 'failed' ||
+            stage05.state.phase === 'incomplete'
               ? stage05.state.retained.length
               : null,
           communication:

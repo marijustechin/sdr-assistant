@@ -16,10 +16,12 @@ import type {
   Stage05Email,
   Stage05Phone,
   Stage05Registration,
+  Stage05Run,
 } from '@/entities/research/client';
 import { toast } from '@/shared/lib/toast';
 
 import { rerunContactDiscoveryAction } from '../api/rerun-contact-discovery-action';
+import { resumeContactDiscoveryAction } from '../api/resume-contact-discovery-action';
 import {
   buildStage05Rows,
   filterStage05Rows,
@@ -421,6 +423,124 @@ function newRerunIdempotencyKey(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function formatWaitDuration(ms: number): string {
+  if (ms < 1_000) return `${ms} ms`;
+  return `${Math.round(ms / 1_000)} s`;
+}
+
+function providerFailureSummary(usage: Record<string, number>): string {
+  const entries: ReadonlyArray<readonly [string, string]> = [
+    ['firecrawlRateLimitFailures', 'rate limit'],
+    ['firecrawlAuthenticationFailures', 'authentication'],
+    ['firecrawlCreditFailures', 'credits'],
+    ['firecrawlTimeoutFailures', 'timeout'],
+    ['firecrawlNetworkFailures', 'network'],
+    ['firecrawlPermanentFailures', 'permanent'],
+    ['firecrawlValidationFailures', 'validation'],
+  ];
+  const parts = entries.flatMap(([key, label]) => {
+    const count = usage[key] ?? 0;
+    return count > 0 ? [`${count} ${label}`] : [];
+  });
+
+  return parts.length === 0
+    ? 'no final provider failures'
+    : `provider failures: ${parts.join(', ')}`;
+}
+
+function FirecrawlDiagnosticsLine({ run }: { run: Stage05Run }) {
+  const usage = run.usage;
+  if (usage === undefined) return null;
+
+  const requests = usage.firecrawlRequests ?? 0;
+  if (requests === 0) return null;
+
+  const rateLimits = usage.firecrawlRateLimitResponses ?? 0;
+  const retries = usage.firecrawlRetries ?? 0;
+  const recovered = usage.firecrawlRecoveredRequests ?? 0;
+  const waited = usage.firecrawlWaitMs ?? 0;
+
+  return (
+    <p className="hint">
+      Firecrawl: {requests} requests, {rateLimits} rate-limit responses,{' '}
+      {retries} retries, {recovered} recovered; waited{' '}
+      {formatWaitDuration(waited)}; {providerFailureSummary(usage)}.
+    </p>
+  );
+}
+
+function ProviderWaitNotice({ cooldownUntil }: { cooldownUntil: number }) {
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    const update = (): void => {
+      setNow(Date.now());
+    };
+    update();
+    const timer = setInterval(update, 1_000);
+    return () => clearInterval(timer);
+  }, [cooldownUntil]);
+
+  if (now === null) return null;
+  const remainingSeconds = Math.ceil((cooldownUntil - now) / 1_000);
+  if (remainingSeconds <= 0) return null;
+
+  return (
+    <p className="hint" role="status" aria-live="polite">
+      Waiting for Firecrawl rate limit reset. Retrying automatically in{' '}
+      {remainingSeconds} seconds.
+    </p>
+  );
+}
+
+function ResumeControl({
+  researchId,
+  runId,
+  onStarted,
+}: {
+  researchId: string;
+  runId: string;
+  onStarted: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+  const inFlight = useRef(false);
+
+  function resume(): void {
+    if (pending || inFlight.current) return;
+
+    inFlight.current = true;
+    startTransition(async () => {
+      const result = await resumeContactDiscoveryAction(researchId, runId);
+      inFlight.current = false;
+
+      if (!result.ok) {
+        toast.error('Could not resume Contact Discovery', {
+          description: result.message,
+        });
+        onStarted();
+        return;
+      }
+
+      toast.success('Contact Discovery resume started');
+      onStarted();
+    });
+  }
+
+  return (
+    <div className="actions">
+      <button
+        type="button"
+        className="button"
+        disabled={pending}
+        aria-busy={pending}
+        onClick={resume}
+      >
+        {pending ? 'Resuming…' : 'Resume processing'}
+      </button>
+    </div>
+  );
+}
+
 function RerunControl({
   researchId,
   rerun,
@@ -587,6 +707,15 @@ export function ResearchContacts({
   const active =
     state.run.status === 'QUEUED' || state.run.status === 'RUNNING';
   const hasPublishedResults = state.publishedRun !== null;
+  const statusLabel =
+    state.phase === 'incomplete'
+      ? 'incomplete'
+      : state.run.status.toLowerCase();
+  const successfulCompanies = Math.max(
+    0,
+    state.run.processedCount - state.run.technicalFailureCount,
+  );
+  const cooldownUntil = state.run.usage?.firecrawlCooldownUntil ?? 0;
   const progressPercent =
     state.run.companyCount > 0
       ? Math.min(
@@ -602,9 +731,7 @@ export function ResearchContacts({
           <h2>Contacts</h2>
           <p className="muted stage05-run-line">
             Stage 05 Contact Discovery ·{' '}
-            <span className="stage05-status">
-              {state.run.status.toLowerCase()}
-            </span>
+            <span className="stage05-status">{statusLabel}</span>
           </p>
         </div>
         <div className="actions">
@@ -633,6 +760,35 @@ export function ResearchContacts({
           >
             {progressPercent}%
           </progress>
+          {cooldownUntil > 0 && (
+            <ProviderWaitNotice cooldownUntil={cooldownUntil} />
+          )}
+        </div>
+      )}
+
+      {state.phase === 'incomplete' && (
+        <div>
+          <p className="form-error" role="alert">
+            Contact Discovery incomplete
+          </p>
+          <p className="hint">
+            {successfulCompanies} companies processed successfully.{' '}
+            {state.run.technicalFailureCount} companies could not be processed
+            due to technical errors.
+          </p>
+          <p className="hint">
+            Technical failures are not commercial exclusions.
+          </p>
+          <p className="hint">
+            {hasPublishedResults
+              ? 'Previous published results remain available.'
+              : 'No previous published results exist; these results are not campaign-ready.'}
+          </p>
+          <ResumeControl
+            researchId={researchId}
+            runId={state.run.id}
+            onStarted={onRetry}
+          />
         </div>
       )}
 
@@ -651,6 +807,15 @@ export function ResearchContacts({
         <p className="muted">Published contact discovery</p>
       )}
 
+      {!active &&
+        state.phase === 'completed' &&
+        state.run.technicalFailureCount > 0 && (
+          <p className="form-error" role="alert">
+            This published run contains {state.run.technicalFailureCount}{' '}
+            technical failures. A fresh Contact Discovery rerun is recommended.
+          </p>
+        )}
+
       {active && hasPublishedResults && (
         <p className="hint">
           Previous published results remain available until the new run
@@ -658,6 +823,8 @@ export function ResearchContacts({
           preserved.
         </p>
       )}
+
+      <FirecrawlDiagnosticsLine run={state.run} />
 
       {state.phase === 'failed' && hasPublishedResults && (
         <p className="hint">

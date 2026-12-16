@@ -1,6 +1,10 @@
 import type { DeepSeekResponse } from '../platform/llm/llm.types.js';
 import type { LLMConfig } from '../platform/llm/llm.types.js';
 import { LLM_CONFIG_FLASH } from '../platform/llm/llm-config.js';
+import {
+  createFirecrawlDiagnostics,
+  type FirecrawlDiagnostics,
+} from '../platform/scrape/firecrawl-rate-limit.js';
 import { CONTACT_DISCOVERY_SYSTEM_PROMPT } from './contact-discovery.prompt.js';
 import type { ContactDiscoveryLimits } from './contact-discovery.constants.js';
 import type {
@@ -26,7 +30,10 @@ export type SearchHit = {
 };
 
 export type ContactDiscoveryDeps = {
-  readonly scrapePage: (url: string) => Promise<ContactPage>;
+  readonly scrapePage: (
+    url: string,
+    diagnostics?: FirecrawlDiagnostics,
+  ) => Promise<ContactPage>;
   readonly searchExa: (
     query: string,
     results: number,
@@ -48,6 +55,13 @@ const EMAIL_PATTERN = /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function sanitizedProviderError(error: unknown): string {
+  const message = errorMessage(error);
+  const boundary = message.search(/[{\n]/);
+  const safe = (boundary < 0 ? message : message.slice(0, boundary)).trim();
+  return safe.length > 300 ? `${safe.slice(0, 300)}…` : safe;
 }
 
 function contactMentions(page: ContactPage): ContactMention[] {
@@ -173,6 +187,7 @@ export async function discoverCompany(input: {
 }): Promise<CompanyRunResult> {
   const { company, source, limits, deps } = input;
   const usage = emptyUsage();
+  const firecrawlDiagnostics = createFirecrawlDiagnostics();
   const pages: ContactPage[] = [];
   const seenUrls = new Set<string>();
   const evidence = new Map<string, ContactEvidence>();
@@ -193,7 +208,7 @@ export async function discoverCompany(input: {
     scrapeCount += 1;
 
     try {
-      const page = await deps.scrapePage(url);
+      const page = await deps.scrapePage(url, firecrawlDiagnostics);
       usage.fetches += 1;
       pages.push(page);
       evidence.set(`page:${page.url}`, {
@@ -203,7 +218,7 @@ export async function discoverCompany(input: {
       });
       return page;
     } catch (error) {
-      providerError ??= errorMessage(error);
+      providerError ??= sanitizedProviderError(error);
       return null;
     }
   };
@@ -231,7 +246,7 @@ export async function discoverCompany(input: {
       }
       return [...results];
     } catch (error) {
-      providerError ??= errorMessage(error);
+      providerError ??= sanitizedProviderError(error);
       return [];
     }
   };
@@ -276,7 +291,7 @@ export async function discoverCompany(input: {
       }
       return answer;
     } catch (error) {
-      llmFailure = `LLM_FAILED attempt ${attempt}: ${errorMessage(error)}`;
+      llmFailure = `LLM_FAILED attempt ${attempt}: ${sanitizedProviderError(error)}`;
       return null;
     }
   };
@@ -348,6 +363,19 @@ export async function discoverCompany(input: {
     llmFailure !== null || (pages.length === 0 && providerError !== null);
 
   if (technicalFailure) usage.technicalFailures = 1;
+  usage.firecrawlRequests = firecrawlDiagnostics.requests;
+  usage.firecrawlRateLimitResponses = firecrawlDiagnostics.rateLimitResponses;
+  usage.firecrawlRetries = firecrawlDiagnostics.retries;
+  usage.firecrawlWaitMs = firecrawlDiagnostics.waitMs;
+  usage.firecrawlRecoveredRequests = firecrawlDiagnostics.recoveredRequests;
+  usage.firecrawlRateLimitFailures = firecrawlDiagnostics.failures.rateLimited;
+  usage.firecrawlAuthenticationFailures =
+    firecrawlDiagnostics.failures.authentication;
+  usage.firecrawlCreditFailures = firecrawlDiagnostics.failures.credits;
+  usage.firecrawlTimeoutFailures = firecrawlDiagnostics.failures.timeout;
+  usage.firecrawlNetworkFailures = firecrawlDiagnostics.failures.network;
+  usage.firecrawlPermanentFailures = firecrawlDiagnostics.failures.permanent;
+  usage.firecrawlValidationFailures = firecrawlDiagnostics.failures.validation;
   usage.contactsExtracted = answer?.contacts.length ?? 0;
   usage.contactsConfirmed = contacts.filter((contact) => contact.confirmed).length;
   usage.contactsUnconfirmed = contacts.length - usage.contactsConfirmed;

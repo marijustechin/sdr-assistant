@@ -132,6 +132,21 @@ function toUsage(value: Prisma.JsonValue): ContactDiscoveryUsage {
     contactsConfirmed: number('contactsConfirmed'),
     contactsUnconfirmed: number('contactsUnconfirmed'),
     technicalFailures: number('technicalFailures'),
+    firecrawlRequests: number('firecrawlRequests'),
+    firecrawlRateLimitResponses: number('firecrawlRateLimitResponses'),
+    firecrawlRetries: number('firecrawlRetries'),
+    firecrawlWaitMs: number('firecrawlWaitMs'),
+    firecrawlRecoveredRequests: number('firecrawlRecoveredRequests'),
+    firecrawlRateLimitFailures: number('firecrawlRateLimitFailures'),
+    firecrawlAuthenticationFailures: number(
+      'firecrawlAuthenticationFailures',
+    ),
+    firecrawlCreditFailures: number('firecrawlCreditFailures'),
+    firecrawlTimeoutFailures: number('firecrawlTimeoutFailures'),
+    firecrawlNetworkFailures: number('firecrawlNetworkFailures'),
+    firecrawlPermanentFailures: number('firecrawlPermanentFailures'),
+    firecrawlValidationFailures: number('firecrawlValidationFailures'),
+    firecrawlCooldownUntil: number('firecrawlCooldownUntil'),
   };
 }
 
@@ -154,6 +169,7 @@ function toRunRecord(row: {
   usage: Prisma.JsonValue;
   startKey: string | null;
   startedAt: Date | null;
+  executionLeaseUntil: Date | null;
   completedAt: Date | null;
   publishedAt: Date | null;
   supersededAt: Date | null;
@@ -180,6 +196,7 @@ function toRunRecord(row: {
     usage: toUsage(row.usage) as unknown as Record<string, number>,
     startKey: row.startKey,
     startedAt: row.startedAt,
+    executionLeaseUntil: row.executionLeaseUntil,
     completedAt: row.completedAt,
     publishedAt: row.publishedAt,
     supersededAt: row.supersededAt,
@@ -493,24 +510,64 @@ export class PrismaContactDiscoveryStore implements ContactDiscoveryStore {
     leaseMs: number,
   ): Promise<boolean> {
     const now = new Date();
-    const result = await this.prisma.leadQualificationRun.updateMany({
-      where: {
-        id,
-        OR: [
-          { status: { in: ['QUEUED', 'INTERRUPTED', 'FAILED'] } },
-          { status: 'RUNNING', executionLeaseUntil: { lt: now } },
-        ],
-      },
-      data: {
-        status: 'RUNNING',
-        executionToken: token,
-        executionLeaseUntil: new Date(now.getTime() + leaseMs),
-        lastHeartbeatAt: now,
-        startedAt: now,
-        error: null,
-      },
+    // First-contact activation locks the same research row. Rechecking inside
+    // this transaction is the fence that prevents both operations succeeding.
+    return this.prisma.$transaction(async (transaction) => {
+      const run = await transaction.leadQualificationRun.findUnique({
+        where: { id },
+        select: { researchId: true },
+      });
+      if (run === null) return false;
+
+      await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM researches WHERE id = ${run.researchId} FOR UPDATE
+      `;
+
+      const firstContact =
+        await transaction.researchFirstContactExecution.findUnique({
+          where: { researchId: run.researchId },
+          select: { id: true },
+        });
+      if (firstContact !== null) {
+        throw new ConflictException(
+          'Contact Discovery cannot be resumed after first-contact communication has started.',
+        );
+      }
+
+      const activeOther = await transaction.leadQualificationRun.findFirst({
+        where: {
+          researchId: run.researchId,
+          id: { not: id },
+          status: { in: ['QUEUED', 'RUNNING'] },
+        },
+        select: { id: true },
+      });
+      if (activeOther !== null) {
+        throw new ConflictException(
+          'Another Contact Discovery run is active for this research.',
+        );
+      }
+
+      const result = await transaction.leadQualificationRun.updateMany({
+        where: {
+          id,
+          OR: [
+            { status: { in: ['QUEUED', 'INTERRUPTED', 'FAILED'] } },
+            { status: 'RUNNING', executionLeaseUntil: { lt: now } },
+          ],
+        },
+        data: {
+          status: 'RUNNING',
+          executionToken: token,
+          executionLeaseUntil: new Date(now.getTime() + leaseMs),
+          lastHeartbeatAt: now,
+          startedAt: now,
+          completedAt: null,
+          error: null,
+        },
+      });
+      return result.count === 1;
     });
-    return result.count === 1;
   }
 
   async heartbeat(
@@ -639,6 +696,11 @@ export class PrismaContactDiscoveryStore implements ContactDiscoveryStore {
     usage: ContactDiscoveryUsage,
   ): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
+      if (counts.technicalFailureCount > 0) {
+        throw new ConflictException(
+          'A Contact Discovery run with unresolved technical failures cannot be published.',
+        );
+      }
       if (!(await lockExecution(tx, id, token))) return false;
       const run = await tx.leadQualificationRun.findUnique({ where: { id } });
       if (run === null) return false;

@@ -113,6 +113,59 @@ test('shows readiness, requires the coverage acknowledgement and starts now', as
   await expect(page.getByText('Eligible recipients')).toBeVisible();
 });
 
+test('shows Contact Discovery blocking reasons and disables activation until they clear', async ({
+  page,
+  request,
+}) => {
+  await prepareResearch(request);
+  await request.post(`${API_URL}/__first-contact`, {
+    data: {
+      researchId: 'job-profiles',
+      readiness: {
+        blockingReasons: [
+          'CONTACT_DISCOVERY_ACTIVE',
+          'CONTACT_DISCOVERY_INCOMPLETE',
+          'PUBLISHED_CONTACT_DISCOVERY_INCOMPLETE',
+        ],
+      },
+    },
+  });
+  await openCommunication(page);
+
+  await expect(
+    page.getByText(
+      'A newer Contact Discovery run is incomplete. Resume it or run Contact Discovery again before starting first contact.',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      'Contact Discovery is running; wait for it to complete before starting first contact.',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      'The current published Contact Discovery run contains unresolved technical failures. Run Contact Discovery again before starting first contact.',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Start first contact' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('checkbox', { name: /I acknowledge/ }),
+  ).toBeDisabled();
+
+  await request.post(`${API_URL}/__first-contact`, {
+    data: { researchId: 'job-profiles', readiness: {} },
+  });
+  await page.reload();
+  await page.getByRole('tab', { name: /Communication/ }).click();
+
+  const start = page.getByRole('button', { name: 'Start first contact' });
+  await expect(start).toBeDisabled();
+  await acknowledge(page);
+  await expect(start).toBeEnabled();
+});
+
 test('checks recipients, shows eligibility and never starts an execution', async ({
   page,
   request,

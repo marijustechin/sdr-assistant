@@ -16,6 +16,7 @@ import type {
 } from '../../src/modules/contact-discovery/contact-discovery.repository.js';
 import { ContactDiscoveryService } from '../../src/modules/contact-discovery/contact-discovery.service.js';
 import { parseResearchSource } from '../../src/modules/contact-discovery/contact-discovery.source.js';
+import { FirecrawlCoordinator } from '../../src/modules/platform/scrape/firecrawl-rate-limit.js';
 import type {
   CompanyRunResult,
   ContactDiscoveryResultRecord,
@@ -33,6 +34,7 @@ class InMemoryStore implements ContactDiscoveryStore {
   research: ResearchRecord | null;
   nextRun = 1;
   firstContactExecution: { id: string; status: string } | null = null;
+  usageUpdates: ContactDiscoveryUsage[] = [];
   private rerunQueue: Promise<void> = Promise.resolve();
 
   constructor(research: ResearchRecord | null) {
@@ -124,6 +126,7 @@ class InMemoryStore implements ContactDiscoveryStore {
       usage: {},
       startKey: input.startKey,
       startedAt: null,
+      executionLeaseUntil: null,
       completedAt: null,
       publishedAt: null,
       supersededAt: null,
@@ -180,13 +183,39 @@ class InMemoryStore implements ContactDiscoveryStore {
     }
   }
 
-  async claimRun(id: string, _token: string, _leaseMs: number): Promise<boolean> {
+  async claimRun(id: string, _token: string, leaseMs: number): Promise<boolean> {
     const run = this.runs.get(id);
     if (run === undefined) return false;
+    if (this.firstContactExecution !== null) {
+      throw new ConflictException(
+        'Contact Discovery cannot be resumed after first-contact communication has started.',
+      );
+    }
+    const activeOther = [...this.runs.values()].find(
+      (candidate) =>
+        candidate.researchId === run.researchId &&
+        candidate.id !== run.id &&
+        (candidate.status === 'QUEUED' || candidate.status === 'RUNNING'),
+    );
+    if (activeOther !== undefined) {
+      throw new ConflictException(
+        'Another Contact Discovery run is active for this research.',
+      );
+    }
+    if (run.status === 'COMPLETED') return false;
+    if (
+      run.status === 'RUNNING' &&
+      run.executionLeaseUntil !== null &&
+      run.executionLeaseUntil.getTime() > Date.now()
+    ) {
+      return false;
+    }
     this.runs.set(id, {
       ...run,
       status: 'RUNNING',
       startedAt: run.startedAt ?? new Date(),
+      completedAt: null,
+      executionLeaseUntil: new Date(Date.now() + leaseMs),
     });
     return true;
   }
@@ -204,6 +233,7 @@ class InMemoryStore implements ContactDiscoveryStore {
     const run = this.runs.get(id);
     if (run === undefined) return false;
     this.runs.set(id, { ...run, ...counts, usage: { ...usage } });
+    this.usageUpdates.push({ ...usage });
     return true;
   }
 
@@ -284,21 +314,33 @@ class InMemoryStore implements ContactDiscoveryStore {
       status: 'COMPLETED',
       completedAt: now,
       publishedAt: now,
+      executionLeaseUntil: null,
+      error: null,
     });
     return true;
   }
 
-  async failRun(id: string, _token: string): Promise<void> {
+  async failRun(id: string, _token: string, error: string): Promise<void> {
     const run = this.runs.get(id);
     if (run !== undefined) {
-      this.runs.set(id, { ...run, status: 'FAILED', error: 'failed' });
+      this.runs.set(id, {
+        ...run,
+        status: 'FAILED',
+        error,
+        completedAt: new Date(),
+        executionLeaseUntil: null,
+      });
     }
   }
 
   async markInterrupted(id: string, _token: string): Promise<void> {
     const run = this.runs.get(id);
     if (run !== undefined) {
-      this.runs.set(id, { ...run, status: 'INTERRUPTED' });
+      this.runs.set(id, {
+        ...run,
+        status: 'INTERRUPTED',
+        executionLeaseUntil: null,
+      });
     }
   }
 }
@@ -393,6 +435,7 @@ function service(
   store: InMemoryStore,
   run: (input: { company: SourceCompany }) => Promise<CompanyRunResult>,
   onRerunPublished?: (researchId: string) => Promise<void>,
+  firecrawlCoordinator?: FirecrawlCoordinator,
 ): ContactDiscoveryService {
   return new ContactDiscoveryService(
     store,
@@ -402,7 +445,21 @@ function service(
       CONTACT_DISCOVERY_HEARTBEAT_MS: '1000',
     } as NodeJS.ProcessEnv),
     onRerunPublished,
+    firecrawlCoordinator,
   );
+}
+
+async function waitForResume(
+  svc: ContactDiscoveryService,
+  runId: string,
+): Promise<Awaited<ReturnType<ContactDiscoveryService['getRun']>>> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const run = await svc.getRun(runId);
+    if (run.status !== 'RUNNING') return run;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  return svc.getRun(runId);
 }
 
 function researchWithCompanies(
@@ -491,7 +548,108 @@ describe('Contact Discovery V3 run service', () => {
     expect(excluded.items[0]?.communicationReady).toBe(false);
   });
 
-  it('completes the run when one company fails technically', async () => {
+  it('keeps successfully processed companies without a confirmed email as completed outcomes', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, false)));
+
+    const started = await svc.start('research-1', { autoStart: false });
+    const completed = await svc.execute(started.id);
+    const results = await store.findResultsForRun(started.id);
+
+    expect(completed.status).toBe('COMPLETED');
+    expect(completed.publishedAt).not.toBeNull();
+    expect(completed.processedCount).toBe(2);
+    expect(completed.technicalFailureCount).toBe(0);
+    expect(results).toHaveLength(2);
+    expect(results.every((result) => !result.technicalFailure)).toBe(true);
+    expect(
+      results.every(
+        (result) =>
+          result.contacts.emails.filter((contact) => contact.confirmed)
+            .length === 0,
+      ),
+    ).toBe(true);
+  });
+
+  it('persists Firecrawl provider diagnostics in the run usage', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(
+      store,
+      runner((company) => {
+        const result = success(company, true);
+        return {
+          ...result,
+          usage: {
+            ...result.usage,
+            firecrawlRequests: 2,
+            firecrawlRateLimitResponses: 1,
+            firecrawlRetries: 1,
+            firecrawlWaitMs: 500,
+            firecrawlRecoveredRequests: 1,
+          },
+        };
+      }),
+    );
+
+    const started = await svc.start('research-1', { autoStart: false });
+    const completed = await svc.execute(started.id);
+
+    expect(completed.usage.firecrawlRequests).toBe(4);
+    expect(completed.usage.firecrawlRateLimitResponses).toBe(2);
+    expect(completed.usage.firecrawlRetries).toBe(2);
+    expect(completed.usage.firecrawlWaitMs).toBe(1_000);
+    expect(completed.usage.firecrawlRecoveredRequests).toBe(2);
+
+    const result = (await store.findResultsForRun(started.id))[0];
+    expect(result?.metadata.providerDiagnostics).toMatchObject({
+      firecrawlRequests: 2,
+      firecrawlRateLimitResponses: 1,
+      firecrawlRetries: 1,
+      firecrawlWaitMs: 500,
+      firecrawlRecoveredRequests: 1,
+      technicalFailure: false,
+    });
+  });
+
+  it('persists shared Firecrawl cooldown waiting state during execution', async () => {
+    const store = new InMemoryStore(research());
+    const coordinator = new FirecrawlCoordinator(
+      {
+        maxRetries: 0,
+        baseRetryDelayMs: 100,
+        maxRetryDelayMs: 10_000,
+        jitterMs: 0,
+        minRequestIntervalMs: 0,
+      },
+      {
+        now: () => 0,
+        sleep: async () => undefined,
+        random: () => 0,
+      },
+    );
+    const svc = service(
+      store,
+      runner((company) => {
+        if (company.sourceIndex === 0) {
+          coordinator.onRateLimit(5_000, 100);
+        }
+        return success(company, true);
+      }),
+      undefined,
+      coordinator,
+    );
+
+    const started = await svc.start('research-1', { autoStart: false });
+    const completed = await svc.execute(started.id);
+
+    expect(
+      store.usageUpdates.some((usage) => usage.firecrawlCooldownUntil > 0),
+    ).toBe(true);
+    expect(completed.usage.firecrawlCooldownUntil).toBe(0);
+    expect(completed.status).toBe('COMPLETED');
+  });
+
+  it('does not complete or publish when one company fails technically', async () => {
     const store = new InMemoryStore(research());
     const svc = service(
       store,
@@ -504,17 +662,176 @@ describe('Contact Discovery V3 run service', () => {
     );
 
     const started = await svc.start('research-1', { autoStart: false });
-    const completed = await svc.execute(started.id);
+    const incomplete = await svc.execute(started.id);
 
-    expect(completed.status).toBe('COMPLETED');
-    expect(completed.technicalFailureCount).toBe(1);
-    expect(completed.acceptedCount).toBe(1);
+    expect(incomplete.status).toBe('FAILED');
+    expect(incomplete.incomplete).toBe(true);
+    expect(incomplete.publishedAt).toBeNull();
+    expect(incomplete.technicalFailureCount).toBe(1);
+    expect(incomplete.acceptedCount).toBe(1);
+    expect(incomplete.error).toContain('unresolved technical failures');
 
     const accepted = await svc.listResults(started.id);
     expect(accepted.items[0]?.source.name).toBe('Alpha 0');
     expect(accepted.items[0]?.technicalFailure).toBe(true);
     expect(accepted.items[0]?.commercialStatus).toBe('QUALIFIED');
     expect(accepted.items[0]?.operationalStatus).toBe('TECHNICAL_FAILURE');
+
+    const excluded = await svc.listResults(started.id, {
+      decision: 'EXCLUDED',
+    });
+    expect(excluded.items[0]?.primaryExclusionReason).toBe(
+      'INSUFFICIENT_EVIDENCE',
+    );
+    expect(excluded.items[0]?.technicalFailure).toBe(false);
+  });
+
+  it('resumes only unresolved companies and publishes after recovery', async () => {
+    const store = new InMemoryStore(research());
+    let firstCompanyAttempts = 0;
+    const svc = service(
+      store,
+      runner((company) => {
+        if (company.sourceIndex === 0) {
+          firstCompanyAttempts += 1;
+          if (firstCompanyAttempts === 1) {
+            throw new Error('provider rate limited');
+          }
+        }
+        return success(company, true);
+      }),
+    );
+
+    const started = await svc.start('research-1', { autoStart: false });
+    const incomplete = await svc.execute(started.id);
+    const successfulResult = (await store.findResultsForRun(started.id)).find(
+      (result) => result.sourceCompanyIndex === 1,
+    );
+
+    expect(incomplete.status).toBe('FAILED');
+    expect(incomplete.technicalFailureCount).toBe(1);
+    expect(successfulResult?.technicalFailure).toBe(false);
+
+    const resumed = await svc.resume(started.id);
+    expect(resumed.status).toBe('RUNNING');
+
+    const completed = await waitForResume(svc, started.id);
+    const retained = (await store.findResultsForRun(started.id)).find(
+      (result) => result.sourceCompanyIndex === 1,
+    );
+
+    expect(completed.status).toBe('COMPLETED');
+    expect(completed.incomplete).toBe(false);
+    expect(completed.publishedAt).not.toBeNull();
+    expect(completed.technicalFailureCount).toBe(0);
+    expect(firstCompanyAttempts).toBe(2);
+    expect(retained?.id).toBe(successfulResult?.id);
+    expect(retained?.technicalFailure).toBe(false);
+    expect((await store.findResultsForRun(started.id)).length).toBe(2);
+  });
+
+  it('rejects a duplicate resume request while the run is already active', async () => {
+    const store = new InMemoryStore(research());
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let firstCompanyAttempts = 0;
+    const svc = service(store, async ({ company }) => {
+      if (company.sourceIndex === 0) {
+        firstCompanyAttempts += 1;
+        if (firstCompanyAttempts === 1) {
+          throw new Error('provider rate limited');
+        }
+        await gate;
+      }
+      return success(company, true);
+    });
+
+    const started = await svc.start('research-1', { autoStart: false });
+    await svc.execute(started.id);
+    const resumed = await svc.resume(started.id);
+
+    expect(resumed.status).toBe('RUNNING');
+    await expect(svc.resume(started.id)).rejects.toThrow(/already active/i);
+
+    release();
+    expect((await waitForResume(svc, started.id)).status).toBe('COMPLETED');
+  });
+
+  it('rejects resume after a first-contact execution exists', async () => {
+    const store = new InMemoryStore(research());
+    let firstCompanyAttempts = 0;
+    const svc = service(
+      store,
+      runner((company) => {
+        if (company.sourceIndex === 0) {
+          firstCompanyAttempts += 1;
+          if (firstCompanyAttempts === 1) {
+            throw new Error('provider rate limited');
+          }
+        }
+        return success(company, true);
+      }),
+    );
+
+    const started = await svc.start('research-1', { autoStart: false });
+    const incomplete = await svc.execute(started.id);
+    store.firstContactExecution = { id: 'execution-1', status: 'COMPLETED' };
+
+    await expect(svc.resume(started.id)).rejects.toThrow(
+      /after first-contact communication/i,
+    );
+
+    expect(incomplete.status).toBe('FAILED');
+    expect(store.runs.get(started.id)?.status).toBe('FAILED');
+    expect(await store.findResultsForRun(started.id)).toHaveLength(2);
+    expect(firstCompanyAttempts).toBe(1);
+  });
+
+  it('preserves a previous publication on technical failure and publishes after resume', async () => {
+    const store = new InMemoryStore(research());
+    const reconcile = vi.fn(async () => undefined);
+    let failFirstCompany = false;
+    const svc = service(
+      store,
+      runner((company) => {
+        if (failFirstCompany && company.sourceIndex === 0) {
+          throw new Error('Firecrawl rate limit persisted');
+        }
+        return success(company, true);
+      }),
+      reconcile,
+    );
+
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+    failFirstCompany = true;
+
+    const rerun = await svc.rerun('research-1', {
+      idempotencyKey: 'rerun-technical-failure',
+      autoStart: false,
+    });
+    const incomplete = await svc.execute(rerun.id);
+
+    expect(incomplete.status).toBe('FAILED');
+    expect(incomplete.incomplete).toBe(true);
+    expect(await store.findPublishedRun('research-1')).toMatchObject({
+      id: initial.id,
+    });
+    expect(await store.findResultsForRun(initial.id)).toHaveLength(2);
+    expect(reconcile).not.toHaveBeenCalled();
+
+    failFirstCompany = false;
+    await svc.resume(rerun.id);
+    const completed = await waitForResume(svc, rerun.id);
+
+    expect(completed.status).toBe('COMPLETED');
+    expect(await store.findPublishedRun('research-1')).toMatchObject({
+      id: rerun.id,
+    });
+    expect((await store.findRun(initial.id))?.publishedAt).toBeNull();
+    expect(reconcile).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a historical SDR-016/SDR-017 run readable but never sendable', async () => {
@@ -539,6 +856,7 @@ describe('Contact Discovery V3 run service', () => {
       usage: {},
       startKey: 'stage05:contact-discovery-v2.1:research-1',
       startedAt: at,
+      executionLeaseUntil: null,
       completedAt: at,
       publishedAt: at,
       supersededAt: null,
@@ -612,6 +930,33 @@ describe('Contact Discovery V3 run service', () => {
     expect(page.items[0]?.communicationBlockers).toContain(
       'SOURCE_VERSION_NOT_VALIDATED',
     );
+  });
+
+  it('keeps a historical published run with technical failures eligible for a fresh rerun', async () => {
+    const store = new InMemoryStore(research());
+    const svc = service(store, runner((company) => success(company, true)));
+
+    const initial = await svc.start('research-1', { autoStart: false });
+    await svc.execute(initial.id);
+    const published = store.runs.get(initial.id);
+    if (published === undefined) {
+      throw new Error('Expected the initial run to be published.');
+    }
+    store.runs.set(initial.id, {
+      ...published,
+      technicalFailureCount: 23,
+    });
+
+    const state = await svc.getRerunState('research-1');
+    expect(state.eligible).toBe(true);
+    expect(state.blockingReasons).not.toContain('FIRST_CONTACT_EXISTS');
+
+    const rerun = await svc.rerun('research-1', {
+      idempotencyKey: 'after-historical-technical-publication',
+      autoStart: false,
+    });
+
+    expect(rerun.id).not.toBe(initial.id);
   });
 
   it('reruns with a fresh identity and all updated candidates while preserving the previous publication', async () => {

@@ -4,6 +4,10 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { llmChat } from '../platform/llm/llm-chat.js';
 import { scrapePage } from '../platform/scrape/firecrawl.js';
+import {
+  firecrawlCoordinator,
+  type FirecrawlDiagnostics,
+} from '../platform/scrape/firecrawl-rate-limit.js';
 import { searchExa } from '../platform/search/exa-search.js';
 import { ResearchCommunicationModule } from '../research-communication/research-communication.module.js';
 import { ResearchCommunicationService } from '../research-communication/research-communication.service.js';
@@ -44,8 +48,11 @@ const LIMITS = contactDiscoveryLimits();
           discoverCompany({
             ...input,
             deps: {
-              scrapePage: async (url) => {
-                const page = await scrapePage(url);
+              scrapePage: async (
+                url: string,
+                diagnostics?: FirecrawlDiagnostics,
+              ) => {
+                const page = await scrapePage(url, diagnostics);
                 return {
                   url: page.url,
                   title: page.title,
@@ -80,6 +87,7 @@ const LIMITS = contactDiscoveryLimits();
           async (researchId) => {
             await reconciliation.prepareRecipientQueue(researchId);
           },
+          firecrawlCoordinator,
         ),
       inject: [
         CONTACT_DISCOVERY_STORE,

@@ -33,6 +33,10 @@ import {
 } from './first-contact.profile.js';
 import { validateQueueAgainstRun } from './communication-validation.js';
 import { ownerIdentityFromAccount } from './first-contact.owner.js';
+import {
+  contactDiscoveryActivationBlockers,
+  contactDiscoveryActivationMessage,
+} from './first-contact.contact-discovery.js';
 import type {
   BeginSendAttemptInput,
   CreateExecutionInput,
@@ -407,7 +411,8 @@ export class PrismaFirstContactStore implements FirstContactStore {
       settings,
       execution,
       recipientCount,
-      latestRun,
+      latestPublishedRun,
+      latestContactDiscoveryRun,
       activeContactDiscovery,
     ] = await Promise.all([
       this.prisma.researchCommunicationSettings.findUnique({
@@ -426,7 +431,16 @@ export class PrismaFirstContactStore implements FirstContactStore {
       this.prisma.leadQualificationRun.findFirst({
         where: { researchId, publishedAt: { not: null } },
         orderBy: { publishedAt: 'desc' },
-        select: { id: true, qualificationVersion: true },
+        select: {
+          id: true,
+          qualificationVersion: true,
+          technicalFailureCount: true,
+        },
+      }),
+      this.prisma.leadQualificationRun.findFirst({
+        where: { researchId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
       }),
       this.prisma.leadQualificationRun.findFirst({
         where: {
@@ -492,7 +506,7 @@ export class PrismaFirstContactStore implements FirstContactStore {
 
     const queueValidation = validateQueueAgainstRun({
       runVersion: queueSourceRun?.qualificationVersion ?? null,
-      latestPublishedRunId: latestRun?.id ?? null,
+      latestPublishedRunId: latestPublishedRun?.id ?? null,
       queueSourceRunId,
       owner: ownerIdentityFromAccount(
         account === null
@@ -530,8 +544,12 @@ export class PrismaFirstContactStore implements FirstContactStore {
       attachments,
       recipientCount,
       queueRecipientCount,
-      latestPublishedRunId: latestRun?.id ?? null,
-      latestPublishedRunVersion: latestRun?.qualificationVersion ?? null,
+      latestPublishedRunId: latestPublishedRun?.id ?? null,
+      latestPublishedRunVersion:
+        latestPublishedRun?.qualificationVersion ?? null,
+      latestContactDiscoveryRunId: latestContactDiscoveryRun?.id ?? null,
+      publishedContactDiscoveryTechnicalFailureCount:
+        latestPublishedRun?.technicalFailureCount ?? 0,
       queueSourceRunVersion: queueSourceRun?.qualificationVersion ?? null,
       contactDiscoveryActiveRunId: activeContactDiscovery?.id ?? null,
       queueValidation,
@@ -626,9 +644,9 @@ export class PrismaFirstContactStore implements FirstContactStore {
   }
 
   /**
-   * Serializes communication activation with Contact Discovery rerun creation.
-   * The research row lock is the same fence used by the Contact Discovery
-   * rerun transaction.
+   * Serializes communication activation with Contact Discovery rerun creation
+   * and resume claims. The research row lock is the same fence used by both
+   * Contact Discovery transactions.
    */
   private async assertActivationAllowed(
     transaction: Prisma.TransactionClient,
@@ -645,17 +663,29 @@ export class PrismaFirstContactStore implements FirstContactStore {
       },
       select: { id: true },
     });
-    if (activeDiscovery !== null) {
-      throw new ConflictException(
-        'Contact Discovery is running for this research; wait for it to complete before starting first contact.',
-      );
-    }
-
+    const latestContactDiscovery =
+      await transaction.leadQualificationRun.findFirst({
+        where: { researchId: input.researchId },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
     const latestPublished = await transaction.leadQualificationRun.findFirst({
       where: { researchId: input.researchId, publishedAt: { not: null } },
       orderBy: { publishedAt: 'desc' },
-      select: { id: true },
+      select: { id: true, technicalFailureCount: true },
     });
+
+    const blockers = contactDiscoveryActivationBlockers({
+      activeRunId: activeDiscovery?.id ?? null,
+      latestRunId: latestContactDiscovery?.id ?? null,
+      latestPublishedRunId: latestPublished?.id ?? null,
+      publishedTechnicalFailureCount:
+        latestPublished?.technicalFailureCount ?? 0,
+    });
+    if (blockers.length > 0) {
+      throw new ConflictException(contactDiscoveryActivationMessage(blockers[0]));
+    }
+
     if (
       latestPublished === null ||
       latestPublished.id !== input.queueSourceRunId

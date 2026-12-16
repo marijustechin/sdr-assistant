@@ -113,6 +113,8 @@ export const stage05RunSchema = z
     completedAt: z.string().nullable(),
     publishedAt: z.string().nullable(),
     error: z.string().nullable(),
+    incomplete: z.boolean().optional(),
+    usage: z.record(z.string(), z.number()).optional(),
   })
   .passthrough();
 

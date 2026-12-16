@@ -297,6 +297,8 @@ export type LaunchContext = {
   readonly queueRecipientCount: number;
   readonly latestPublishedRunId: string | null;
   readonly latestPublishedRunVersion: string | null;
+  readonly latestContactDiscoveryRunId: string | null;
+  readonly publishedContactDiscoveryTechnicalFailureCount: number;
   readonly queueSourceRunVersion: string | null;
   /** An in-flight Contact Discovery run may replace this queue. */
   readonly contactDiscoveryActiveRunId: string | null;

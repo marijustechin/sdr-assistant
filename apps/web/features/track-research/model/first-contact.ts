@@ -122,6 +122,10 @@ export const BLOCKING_REASON_LABELS: Record<string, string> = {
   EXECUTION_ACTIVE: 'A first-contact execution is already scheduled or active.',
   CONTACT_DISCOVERY_ACTIVE:
     'Contact Discovery is running; wait for it to complete before starting first contact.',
+  CONTACT_DISCOVERY_INCOMPLETE:
+    'A newer Contact Discovery run is incomplete. Resume it or run Contact Discovery again before starting first contact.',
+  PUBLISHED_CONTACT_DISCOVERY_INCOMPLETE:
+    'The current published Contact Discovery run contains unresolved technical failures. Run Contact Discovery again before starting first contact.',
 };
 
 export const EXECUTION_FAILURE_LABELS: Record<string, string> = {

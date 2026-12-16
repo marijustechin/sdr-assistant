@@ -69,6 +69,7 @@ Rules:
 | SDR-019 | Communication completion — product-aware repeat contact and replies | DONE / HUMAN_APPROVED | [SDR-019-communication-completion.md](SDR-019-communication-completion.md) |
 | SDR-020 | Research V2 candidate loss investigation and recovery | DONE / HUMAN_APPROVED | [SDR-020-research-v2-candidate-loss.md](SDR-020-research-v2-candidate-loss.md) |
 | SDR-021 | Contact Discovery rerun | DONE / HUMAN_APPROVED | [SDR-021-contact-discovery-rerun.md](SDR-021-contact-discovery-rerun.md) |
+| SDR-022 | Contact Discovery provider rate-limit resilience | DONE / HUMAN_APPROVED | [SDR-022-contact-discovery-provider-rate-limit-resilience.md](SDR-022-contact-discovery-provider-rate-limit-resilience.md) |
 
 SDR-001, SDR-002 and SDR-003 are `DONE`. SDR-004 is registered; its implementation and all
 mandatory proof gates are complete, the read-only preflight and authorized database
@@ -1374,3 +1375,40 @@ and is `DONE` (the narrow exception is complete; the freeze remains active).
   not executed, and no paid provider call, communication activation, email send, schema
   migration or production deployment occurred. Evidence:
   [SDR-021 §20](SDR-021-contact-discovery-rerun.md#20-closure-2026-12-15).
+
+- 2026-12-15 — **SDR-022 implementation ready (`READY_FOR_HUMAN_REVIEW`)**: Firecrawl HTTP 429
+  handling now uses a shared process-wide cooldown, provider timing, bounded retries, jitter
+  and configurable request pacing; Contact Discovery persists sanitised provider diagnostics,
+  keeps successful results and exposes incomplete, waiting and Resume states. Technically
+  incomplete runs no longer publish, supersede a valid publication or reconcile the recipient
+  queue. The final canonical proof passed with API **65 files / 595 tests** (5 skipped), Web
+  `verify:web` **37 files / 293 tests**, and Playwright **89/89**. The real Spanish rerun was
+  not executed and no paid provider call, communication activation, email send, schema
+  migration or production deployment occurred. Evidence:
+  [SDR-022 §12](SDR-022-contact-discovery-provider-rate-limit-resilience.md#12-verification-result).
+
+- 2026-12-16 — **SDR-022 acceptance corrections ready (`READY_FOR_HUMAN_REVIEW`)**: first-contact
+  activation now requires a technically complete, current Contact Discovery publication, with
+  distinct active-run, newer-incomplete and published-technical-failure readiness reasons enforced
+  in API readiness, server validation, transactional execution creation and Web activation
+  controls. Contact Discovery resume now applies the existing `FIRST_CONTACT_EXISTS` guard, and
+  resume claims share the research-row transaction fence with first-contact activation. The final
+  canonical proof passed with API **66 files / 604 tests** (5 skipped), Web `verify:web`
+  **37 files / 293 tests**, and Playwright **90/90**. Read-only verification confirmed the actual
+  Spanish research remains eligible for a fresh rerun: published 63-company run with 23 technical
+  failures, no active run and no first-contact execution. No real Spanish rerun, paid provider
+  call, communication activation, email send, schema migration, production deployment, commit or
+  push occurred. Evidence:
+  [SDR-022 §15](SDR-022-contact-discovery-provider-rate-limit-resilience.md#15-acceptance-corrections--first-contact-activation-consistency).
+
+- 2026-12-16 — **SDR-022 closed `DONE / HUMAN_APPROVED`**: the owner accepted both the
+  provider-resilience implementation and the additional first-contact activation safeguards.
+  The closure commit and push to `origin/main` are part of this standard closure. The final
+  canonical proof passed with API **66 files / 604 tests** (5 skipped), Web `verify:web`
+  **37 files / 293 tests**, and Playwright **90/90**. DEV verification confirmed the running API
+  returns `PUBLISHED_CONTACT_DISCOVERY_INCOMPLETE` for the Spanish publication, the Web app
+  serves the research page with the corrected compiled chunks, and the actual Spanish research
+  remains untouched and eligible for a future fresh rerun. No real Spanish rerun, paid provider
+  call, communication activation, email send, production deployment or schema/migration change
+  occurred. Evidence:
+  [SDR-022 §16](SDR-022-contact-discovery-provider-rate-limit-resilience.md#16-closure-2026-12-16).

@@ -293,6 +293,10 @@ export class FirstContactRecipientCheckService {
       EXECUTION_ACTIVE: 'A first-contact execution is active for this research.',
       CONTACT_DISCOVERY_ACTIVE:
         'Contact Discovery is running; wait for it to complete before checking recipients.',
+      CONTACT_DISCOVERY_INCOMPLETE:
+        'A newer Contact Discovery run is incomplete; resume it or run Contact Discovery again before checking recipients.',
+      PUBLISHED_CONTACT_DISCOVERY_INCOMPLETE:
+        'The current published Contact Discovery run contains unresolved technical failures.',
       COMMUNICATION_NOT_CONFIGURED:
         'The initial email must be configured before checking recipients.',
       POLICY_NOT_CONFIGURED: 'No approved sending policy is configured.',

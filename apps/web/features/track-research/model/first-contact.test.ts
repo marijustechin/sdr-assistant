@@ -190,6 +190,12 @@ describe('first-contact model', () => {
     expect(blockingReasonLabel('POLICY_NOT_CONFIGURED')).toMatch(
       /sending policy/i,
     );
+    expect(blockingReasonLabel('CONTACT_DISCOVERY_INCOMPLETE')).toMatch(
+      /newer Contact Discovery run is incomplete/i,
+    );
+    expect(
+      blockingReasonLabel('PUBLISHED_CONTACT_DISCOVERY_INCOMPLETE'),
+    ).toMatch(/unresolved technical failures/i);
     expect(blockingReasonLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
   });
 });

@@ -45,6 +45,7 @@ import type {
   SourceCompany,
 } from './contact-discovery.types.js';
 import { addUsage, emptyUsage } from './contact-discovery.types.js';
+import type { FirecrawlCoordinator } from '../platform/scrape/firecrawl-rate-limit.js';
 
 export const CONTACT_DISCOVERY_COMPANY_RUNNER = Symbol(
   'CONTACT_DISCOVERY_COMPANY_RUNNER',
@@ -105,6 +106,7 @@ export type RunView = {
   publishedAt: string | null;
   supersededAt: string | null;
   error: string | null;
+  incomplete: boolean;
 };
 
 export type ResultView = {
@@ -156,6 +158,9 @@ function toIso(value: Date | null): string | null {
 }
 
 function runView(run: ContactDiscoveryRunRecord): RunView {
+  const incomplete =
+    run.status === 'FAILED' && run.error === 'TECHNICAL_FAILURES_REMAIN';
+
   return {
     id: run.id,
     researchId: run.researchId,
@@ -177,7 +182,12 @@ function runView(run: ContactDiscoveryRunRecord): RunView {
     publishedAt: toIso(run.publishedAt),
     supersededAt: toIso(run.supersededAt),
     error:
-      run.error === null ? null : 'The Contact Discovery run did not complete.',
+      run.error === null
+        ? null
+        : incomplete
+          ? 'Contact Discovery is incomplete: unresolved technical failures remain.'
+          : 'The Contact Discovery run did not complete.',
+    incomplete,
   };
 }
 
@@ -229,6 +239,52 @@ function counts(
   }
 
   return { processedCount, acceptedCount, excludedCount, technicalFailureCount };
+}
+
+function usageFromResults(
+  results: Iterable<ContactDiscoveryResultRecord>,
+): ContactDiscoveryUsage {
+  const usage = emptyUsage();
+
+  for (const result of results) {
+    const provider = result.metadata.providerDiagnostics;
+    addUsage(usage, {
+      fetches: result.metadata.fetches ?? 0,
+      searches: result.metadata.searches ?? 0,
+      llmCalls: result.metadata.llmCalls ?? 0,
+      promptTokens: result.metadata.promptTokens ?? 0,
+      completionTokens: result.metadata.completionTokens ?? 0,
+      contactsExtracted: result.contacts.emails.length,
+      contactsConfirmed: result.contacts.emails.filter(
+        (email) => email.confirmed,
+      ).length,
+      contactsUnconfirmed: result.contacts.emails.filter(
+        (email) => !email.confirmed,
+      ).length,
+      technicalFailures: result.technicalFailure ? 1 : 0,
+      firecrawlRequests: provider?.firecrawlRequests ?? 0,
+      firecrawlRateLimitResponses:
+        provider?.firecrawlRateLimitResponses ?? 0,
+      firecrawlRetries: provider?.firecrawlRetries ?? 0,
+      firecrawlWaitMs: provider?.firecrawlWaitMs ?? 0,
+      firecrawlRecoveredRequests:
+        provider?.firecrawlRecoveredRequests ?? 0,
+      firecrawlRateLimitFailures:
+        provider?.firecrawlRateLimitFailures ?? 0,
+      firecrawlAuthenticationFailures:
+        provider?.firecrawlAuthenticationFailures ?? 0,
+      firecrawlCreditFailures: provider?.firecrawlCreditFailures ?? 0,
+      firecrawlTimeoutFailures: provider?.firecrawlTimeoutFailures ?? 0,
+      firecrawlNetworkFailures: provider?.firecrawlNetworkFailures ?? 0,
+      firecrawlPermanentFailures:
+        provider?.firecrawlPermanentFailures ?? 0,
+      firecrawlValidationFailures:
+        provider?.firecrawlValidationFailures ?? 0,
+      firecrawlCooldownUntil: 0,
+    });
+  }
+
+  return usage;
 }
 
 function isUniqueConflict(error: unknown): boolean {
@@ -308,6 +364,7 @@ export class ContactDiscoveryService {
     private readonly runner: CompanyRunner,
     limits: ContactDiscoveryLimits = contactDiscoveryLimits(),
     private readonly onRerunPublished?: (researchId: string) => Promise<void>,
+    private readonly firecrawlCoordinator?: FirecrawlCoordinator,
   ) {
     this.limits = limits;
   }
@@ -498,11 +555,51 @@ export class ContactDiscoveryService {
   async resume(runId: string): Promise<RunView> {
     const run = await this.store.findRun(runId);
     if (run === null) throw new NotFoundException('Run not found.');
+    // Any first-contact execution freezes the recipient queue, so a recovered
+    // publication could never reconcile a usable queue. Keep resume symmetric
+    // with the existing rerun FIRST_CONTACT_EXISTS guard.
+    const firstContact = await this.store.findFirstContactExecution(
+      run.researchId,
+    );
+    if (firstContact !== null) {
+      throw new ConflictException(
+        'Contact Discovery cannot be resumed after first-contact communication has started.',
+      );
+    }
     if (run.status === 'COMPLETED') {
       throw new ConflictException('A completed run cannot be resumed.');
     }
-    void this.execute(runId).catch(() => undefined);
-    return runView(run);
+    if (
+      run.status === 'RUNNING' &&
+      run.executionLeaseUntil !== null &&
+      run.executionLeaseUntil.getTime() > Date.now()
+    ) {
+      throw new ConflictException(
+        'The Contact Discovery run is already active.',
+      );
+    }
+    const active = await this.store.findActiveRun(run.researchId);
+    if (active !== null && active.id !== run.id) {
+      throw new ConflictException(
+        'Another Contact Discovery run is active for this research.',
+      );
+    }
+
+    const token = randomUUID();
+    const claimed = await this.store.claimRun(
+      run.id,
+      token,
+      this.limits.leaseMs,
+    );
+    if (!claimed) {
+      throw new ConflictException(
+        'The Contact Discovery run is active under another owner or cannot be claimed.',
+      );
+    }
+
+    void this.execute(runId, { run, token }).catch(() => undefined);
+    const current = await this.store.findRun(runId);
+    return runView(current ?? run);
   }
 
   async listResults(
@@ -547,25 +644,31 @@ export class ContactDiscoveryService {
     );
   }
 
-  async execute(runId: string): Promise<RunView> {
-    const run = await this.store.findRun(runId);
+  async execute(
+    runId: string,
+    preclaimed?: { readonly run: ContactDiscoveryRunRecord; readonly token: string },
+  ): Promise<RunView> {
+    const run = preclaimed?.run ?? (await this.store.findRun(runId));
     if (run === null) throw new NotFoundException('Run not found.');
     if (run.status === 'COMPLETED') return runView(run);
 
-    const token = randomUUID();
-    const claimed = await this.store.claimRun(
-      run.id,
-      token,
-      this.limits.leaseMs,
-    );
-    if (!claimed) {
-      throw new ConflictException(
-        'The Contact Discovery run is active under another owner or cannot be claimed.',
+    const token = preclaimed?.token ?? randomUUID();
+    if (preclaimed === undefined) {
+      const claimed = await this.store.claimRun(
+        run.id,
+        token,
+        this.limits.leaseMs,
       );
+      if (!claimed) {
+        throw new ConflictException(
+          'The Contact Discovery run is active under another owner or cannot be claimed.',
+        );
+      }
     }
 
     const runStartedAt = new Date();
     let leaseHeld = true;
+    let unsubscribeCooldown: (() => void) | undefined;
     const heartbeat = setInterval(() => {
       void this.store
         .heartbeat(run.id, token, this.limits.leaseMs)
@@ -600,40 +703,52 @@ export class ContactDiscoveryService {
       for (const result of existing) {
         byIndex.set(result.sourceCompanyIndex, result);
       }
+      let providerCooldownUntil = 0;
+      let currentCounts: RunCounts = counts(byIndex.values());
+      let currentUsage: ContactDiscoveryUsage = {
+        ...usageFromResults(byIndex.values()),
+        firecrawlCooldownUntil: providerCooldownUntil,
+      };
+
+      unsubscribeCooldown = this.firecrawlCoordinator?.subscribeCooldown(
+        (cooldownUntil) => {
+          providerCooldownUntil = Math.max(
+            providerCooldownUntil,
+            cooldownUntil,
+          );
+          currentUsage = {
+            ...currentUsage,
+            firecrawlCooldownUntil: providerCooldownUntil,
+          };
+          void this.store
+            .updateProgress(
+              run.id,
+              token,
+              currentCounts,
+              currentUsage,
+            )
+            .then((updated) => {
+              if (!updated) leaseHeld = false;
+            })
+            .catch(() => {
+              leaseHeld = false;
+            });
+        },
+      );
 
       const pending = source.companies.filter((company) => {
         const current = byIndex.get(company.sourceIndex);
         return current === undefined || current.technicalFailure;
       });
 
-      const usage = existing.reduce<ContactDiscoveryUsage>(
-        (total, result) => {
-          addUsage(total, {
-            fetches: result.metadata.fetches ?? 0,
-            searches: result.metadata.searches ?? 0,
-            llmCalls: result.metadata.llmCalls ?? 0,
-            promptTokens: result.metadata.promptTokens ?? 0,
-            completionTokens: result.metadata.completionTokens ?? 0,
-            contactsExtracted: result.contacts.emails.length,
-            contactsConfirmed: result.contacts.emails.filter(
-              (email) => email.confirmed,
-            ).length,
-            contactsUnconfirmed: result.contacts.emails.filter(
-              (email) => !email.confirmed,
-            ).length,
-            technicalFailures: result.technicalFailure ? 1 : 0,
-          });
-          return total;
-        },
-        emptyUsage(),
-      );
-
       await mapWithConcurrency(
         pending,
         this.limits.concurrency,
         async (company) => {
           if (!leaseHeld) throw new LostLeaseError();
-          if (Date.now() - runStartedAt.getTime() > this.limits.runDurationMs) {
+          const elapsedMs = Date.now() - runStartedAt.getTime();
+          const providerWaitMs = currentUsage.firecrawlWaitMs;
+          if (elapsedMs - providerWaitMs > this.limits.runDurationMs) {
             throw new RunWideFailure(
               'RUN_DURATION_EXCEEDED',
               'The Contact Discovery run exceeded its duration limit.',
@@ -653,7 +768,6 @@ export class ContactDiscoveryService {
           }
           const completedAt = new Date();
 
-          addUsage(usage, companyResult.usage);
           const input: SaveResultInput = toSaveResultInput({
             runId: run.id,
             source,
@@ -664,11 +778,16 @@ export class ContactDiscoveryService {
           const saved = await this.store.saveResult(input, token);
           byIndex.set(saved.sourceCompanyIndex, saved);
 
+          currentCounts = counts(byIndex.values());
+          currentUsage = {
+            ...usageFromResults(byIndex.values()),
+            firecrawlCooldownUntil: providerCooldownUntil,
+          };
           const updated = await this.store.updateProgress(
             run.id,
             token,
-            counts(byIndex.values()),
-            usage,
+            currentCounts,
+            currentUsage,
           );
           if (!updated) throw new LostLeaseError();
         },
@@ -682,11 +801,36 @@ export class ContactDiscoveryService {
         );
       }
 
+      const finalCounts = counts(all);
+      const finalUsage: ContactDiscoveryUsage = {
+        ...usageFromResults(all),
+        firecrawlCooldownUntil: 0,
+      };
+      currentCounts = finalCounts;
+      currentUsage = finalUsage;
+      const progressSaved = await this.store.updateProgress(
+        run.id,
+        token,
+        finalCounts,
+        finalUsage,
+      );
+      if (!progressSaved) throw new LostLeaseError();
+
+      if (finalCounts.technicalFailureCount > 0) {
+        await this.store.failRun(
+          run.id,
+          token,
+          'TECHNICAL_FAILURES_REMAIN',
+        );
+        const current = await this.store.findRun(run.id);
+        return runView(current ?? run);
+      }
+
       const completed = await this.store.completeAndPublish(
         run.id,
         token,
-        counts(all),
-        usage,
+        finalCounts,
+        finalUsage,
       );
       if (!completed) throw new LostLeaseError();
 
@@ -725,6 +869,7 @@ export class ContactDiscoveryService {
       throw error;
     } finally {
       clearInterval(heartbeat);
+      unsubscribeCooldown?.();
     }
   }
 

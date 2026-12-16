@@ -33,6 +33,14 @@ export type Stage05ContactsState =
       excluded: Stage05Result[];
     }
   | {
+      phase: 'incomplete';
+      run: Stage05Run;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
+      retained: Stage05Result[];
+      excluded: Stage05Result[];
+    }
+  | {
       phase: 'completed';
       run: Stage05Run;
       publishedRun: Stage05Run | null;
@@ -54,6 +62,14 @@ type LoadedStage05 =
       phase: 'failed';
       run: Stage05Run;
       message: string;
+      publishedRun: Stage05Run | null;
+      rerun: ContactDiscoveryRerunState;
+      retained: Stage05Result[];
+      excluded: Stage05Result[];
+    }
+  | {
+      phase: 'incomplete';
+      run: Stage05Run;
       publishedRun: Stage05Run | null;
       rerun: ContactDiscoveryRerunState;
       retained: Stage05Result[];
@@ -89,6 +105,9 @@ function splitResults(payload: Stage05Payload): LoadedStage05 {
 
   if (payload.run.status === 'QUEUED' || payload.run.status === 'RUNNING') {
     return { phase: 'running', ...base };
+  }
+  if (payload.run.incomplete === true) {
+    return { phase: 'incomplete', ...base };
   }
   if (payload.run.status === 'FAILED' || payload.run.status === 'INTERRUPTED') {
     return {
